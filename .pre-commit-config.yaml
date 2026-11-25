@@ -4,6 +4,17 @@
 #   uvx pre-commit install        (una vez, engancha el hook de git)
 #   uvx pre-commit run --all-files
 repos:
+  # Primero los secretos. Un secreto que entra al historial hay que tratarlo como
+  # filtrado y rotarlo, aunque se borre en el commit siguiente, así que es la única
+  # guarda cuyo fallo no se arregla con otro commit.
+  #
+  # La versión tiene que coincidir con GITLEAKS_VERSION del workflow de CI: dos
+  # versiones distintas son dos guardas distintas, y lo verifica una prueba.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
@@ -13,8 +24,8 @@ repos:
       - id: check-toml
       - id: check-json
       - id: check-merge-conflict
-      # Atrapa llaves privadas pegadas por error. El escaneo completo de
-      # secretos lo hace gitleaks en CI, donde instalarlo sale gratis.
+      # Redundante con gitleaks, pero cuesta milisegundos y no depende de que
+      # el hook de Go esté compilado.
       - id: detect-private-key
       # Un dataset o un peso de modelo que se cuela es muy caro de sacar
       # después, porque queda en el historial para siempre.

@@ -110,9 +110,20 @@ Herramientas elegidas, para no volver a discutirlas:
 | Secretos | **gitleaks** | En pre-commit y en CI |
 | CI | **GitHub Actions** | Un workflow, un job por paquete, con caché |
 
-- Hooks de pre-commit: formato, lint y gitleaks antes de cada commit.
-- Workflow de CI que corre en cada push y en cada pull request.
+- Hooks de pre-commit: gitleaks primero, después formato y lint, antes de cada commit.
+- Workflow de CI que corre en cada push **de cualquier rama** y en cada pull request.
 - Plantilla de pull request corta: qué cambia, cómo se probó, qué decisión se tomó.
+
+gitleaks va en los dos lados y con la misma versión. En pre-commit porque un secreto que entra al
+historial hay que tratarlo como filtrado y rotarlo aunque se borre en el commit siguiente: es la única
+guarda cuyo fallo no se arregla con otro commit. Y en CI porque el pre-commit se puede saltar con
+`--no-verify` y porque sólo CI revisa el historial completo. Dos versiones distintas serían dos guardas
+distintas, así que una prueba compara el `rev` del pre-commit con el `GITLEAKS_VERSION` del workflow.
+
+CI corre en todas las ramas, no sólo en `main`. Limitado a `main`, una rama de trabajo quedaría sin
+revisar hasta abrir el pull request, que es justo cuando ya hay historial que reescribir si apareció un
+secreto. El costo es que un push a una rama con pull request abierto dispara dos corridas; se acepta,
+porque la falla segura es revisar de más.
 
 El toolchain de TypeScript (pnpm y biome) se configura en **0.3**, no aquí: hoy no hay una sola línea de TS
 en el repositorio, y configuración que no se puede ejecutar es configuración que no se puede verificar.
@@ -122,10 +133,36 @@ En 0.3 aparecen los tipos generados del contrato, y ahí sí tendrá qué revisa
 de lint y una cadena con pinta de credencial es **rechazado** por el pre-commit y por CI. Si no se prueba que
 la guarda funciona, no existe.
 
-> **Verificado el 24 de noviembre de 2026.** gitleaks 8.30 marca llaves privadas, tokens de Slack y Stripe, y
-> los PAT de GitHub, incluido el formato fino `github_pat_` (que es justo el que se filtró en el chat ese día).
+**Cómo se prueba.** `scripts/verificar_gitleaks.py` es una prueba controlada que corre en dos lugares: en
+CI, en el job de secretos, y en local a través de `tests/test_guardas_secretos.py`. Arma un PAT de GitHub
+de grano fino **sintético en tiempo de ejecución** y comprueba tres cosas:
+
+1. **Detección.** gitleaks lo rechaza con salida distinta de cero.
+2. **Especificidad.** Lo rechaza por la regla `github-fine-grained-pat`, no por una regla de entropía
+   genérica. Si se detectara por otro motivo, la prueba no estaría demostrando lo que dice.
+3. **Control negativo.** Un archivo inocuo no se marca. Sin esto, un escáner que marcara todo pasaría la
+   prueba 1 sin servir para nada.
+
+El token no existe como literal en ningún archivo, y esto no es estética: un archivo de prueba con un
+token de forma válida haría fallar al escáner sobre este mismo repositorio, y la salida natural ante eso
+sería meterlo en una lista blanca — justo la lista donde después se esconde una fuga de verdad. La regla
+de gitleaks es `github_pat_\w{82}` con **entropía mínima 3**, así que un token de relleno tipo `xxxx…` no
+sirve: gitleaks lo documenta como falso positivo. El generador recorre un alfabeto de 56 caracteres con
+paso coprimo, lo que da ~5,8 bits por carácter, y es determinista.
+
+En CI la prueba controlada corre **antes** de escanear el repositorio. Un informe limpio de una
+herramienta mal configurada se ve idéntico a un informe limpio de un repositorio limpio: hay que ganarse
+el derecho a confiar en el silencio del escáner.
+
+> **Verificado el 24 de noviembre de 2026.** Se probó el criterio de salida de verdad, con un commit real
+> en un clon desechable: un archivo con un error de lint y un PAT sintético. Resultado:
+> `Detect hardcoded secrets … Failed`, `leaks found: 1`, `ruff check … Failed`, `git commit` con código 1
+> y **ningún commit creado**. También se verificó que la prueba sabe ponerse roja: apuntada a un escáner
+> falso que nunca encuentra nada, falla. Una prueba verde que no puede fallar no prueba nada.
+>
+> Sobre el alcance de la herramienta: gitleaks 8.30 marca llaves privadas, tokens de Slack y Stripe, y los
+> PAT de GitHub, incluido el formato fino `github_pat_` (que es justo el que se filtró en el chat ese día).
 > No marca un `AKIA…` suelto, y hace bien: un identificador de acceso de AWS no es un secreto por sí mismo.
-> La guarda de archivos grandes y la de llaves privadas corren además en pre-commit, antes de cada commit.
 
 ---
 

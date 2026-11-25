@@ -18,6 +18,10 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
     "ruff>=0.9",
+    # Las pruebas leen el pre-commit y el workflow de CI para verificar que las
+    # guardas siguen declaradas.
+    "pyyaml>=6.0",
+    "types-pyyaml>=6.0",
 ]
 
 # -----------------------------------------------------------------------------
@@ -45,7 +49,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 python_version = "3.13"
 strict = true
 warn_unreachable = true
-files = ["contracts", "detector", "platform", "simulator", "tests"]
+files = ["contracts", "detector", "platform", "simulator", "scripts", "tests"]
 
 # -----------------------------------------------------------------------------
 # pytest
