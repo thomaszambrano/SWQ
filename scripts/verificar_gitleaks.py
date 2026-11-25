@@ -24,10 +24,11 @@ La prueba hace tres afirmaciones, y las tres tienen que valer:
 
 Se ejecuta en dos lugares:
 
-- En CI, en el job de secretos, con el gitleaks ya instalado, antes de escanear
-  el repositorio. Primero se comprueba que el detector detecta; sólo después
-  tiene sentido confiar en su silencio.
-- En local, a través de `tests/test_guardas_secretos.py`.
+- En CI, en el job de secretos, antes de escanear el repositorio. Primero se
+  comprueba que el detector detecta; sólo después tiene sentido confiar en su
+  silencio.
+- En local y en el job de Python, a través de `tests/test_guardas_secretos.py`,
+  que en CI no se puede saltar.
 
 Códigos de salida: ``0`` pasa, ``1`` falla, ``77`` no había gitleaks y se salta.
 """
@@ -163,7 +164,7 @@ def main() -> int:
     if gitleaks is None:
         print(
             "SALTADA: no se encontró gitleaks.\n"
-            "  - En CI siempre está: el job de secretos lo instala antes de correr esto.\n"
+            "  - En CI siempre está: los dos jobs lo instalan antes de correr esto.\n"
             "  - En local: `uvx pre-commit install-hooks` lo compila, o apunte\n"
             "    la variable SWQ_GITLEAKS a un binario.",
         )

@@ -30,10 +30,9 @@ jobs:
           fetch-depth: 0
 
       - name: Instalar gitleaks
-        run: |
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin gitleaks
-          gitleaks version
+        uses: ./.github/actions/instalar-gitleaks
+        with:
+          version: ${{ env.GITLEAKS_VERSION }}
 
       # Antes de escanear el repositorio hay que probar que el escáner escanea.
       # Un informe limpio de una herramienta mal configurada se ve idéntico a un
@@ -49,6 +48,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      # También aquí: si falta, tests/test_guardas_secretos.py se saltaría, y un
+      # skip es indistinguible de un pase en un log verde.
+      - name: Instalar gitleaks
+        uses: ./.github/actions/instalar-gitleaks
+        with:
+          version: ${{ env.GITLEAKS_VERSION }}
 
       - name: Instalar uv
         uses: astral-sh/setup-uv@v10.4.0

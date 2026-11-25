@@ -1,0 +1,21 @@
+name: Instalar gitleaks
+description: >
+  Descarga gitleaks del release oficial y lo deja en /usr/local/bin. Vive como
+  acción local porque lo necesitan dos jobs y la versión tiene que ser una sola:
+  dos versiones distintas de gitleaks son dos guardas distintas.
+
+inputs:
+  version:
+    description: Versión de gitleaks, sin la `v` inicial.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz" \
+          | sudo tar -xz -C /usr/local/bin gitleaks
+        gitleaks version

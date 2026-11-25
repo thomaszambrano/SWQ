@@ -12,6 +12,7 @@ contra los tres huecos concretos que se encontraron el 24 de noviembre de 2026:
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -39,8 +40,13 @@ def _cargar(ruta: Path) -> dict[Any, Any]:
 def test_gitleaks_rechaza_un_pat_sintetico() -> None:
     """La prueba controlada: un PAT sintético tiene que ser rechazado.
 
-    Corre el mismo script que corre CI. En local se salta si no hay gitleaks
-    instalado; en CI nunca se salta, porque el job de secretos lo instala antes.
+    Corre el mismo script que corre CI.
+
+    En local se salta si no hay gitleaks instalado, porque exigir una
+    instalación global para poder correr `pytest` sería peor. **En CI no se
+    puede saltar**: un skip y un pase se ven casi iguales en un log verde, y
+    una guarda que se degrada a skip sin que nadie se entere es justo cómo
+    desaparecen estas verificaciones.
     """
     proceso = subprocess.run(
         [sys.executable, "-I", str(SCRIPT)],
@@ -52,6 +58,11 @@ def test_gitleaks_rechaza_un_pat_sintetico() -> None:
     salida = proceso.stdout + proceso.stderr
 
     if proceso.returncode == SALTADA:
+        if os.environ.get("CI"):
+            pytest.fail(
+                "En CI esta prueba no se puede saltar: el workflow tiene que "
+                f"instalar gitleaks antes de correr pytest.\n{salida}"
+            )
         pytest.skip(f"gitleaks no está disponible en esta máquina.\n{salida}")
 
     assert proceso.returncode == 0, salida
@@ -102,6 +113,21 @@ def test_pre_commit_y_ci_usan_la_misma_version_de_gitleaks() -> None:
         assert revision.lstrip("v") == version_ci.lstrip("v"), (
             f"pre-commit usa gitleaks {revision} y CI usa {version_ci}. Tienen que ser la misma."
         )
+
+
+def test_todos_los_jobs_que_necesitan_gitleaks_lo_instalan() -> None:
+    """El job de Python también lo necesita, o la prueba controlada se saltaría.
+
+    Un `skipped` y un `passed` se ven casi iguales en un log verde. Si el job de
+    Python no tiene gitleaks, la prueba controlada se degrada a skip y la guarda
+    deja de existir sin que nadie se entere.
+    """
+    jobs = _cargar(WORKFLOW_CI)["jobs"]
+    accion = "./.github/actions/instalar-gitleaks"
+
+    for nombre in ("secretos", "python"):
+        usos = [str(paso.get("uses", "")) for paso in jobs[nombre]["steps"]]
+        assert accion in usos, f"el job {nombre!r} no instala gitleaks"
 
 
 def test_ci_corre_en_los_push_de_todas_las_ramas() -> None:
