@@ -20,7 +20,7 @@ jobs:
     name: Escáner de secretos
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # El historial completo: un secreto borrado en el último commit
           # sigue estando en el repositorio y hay que verlo igual.
@@ -39,10 +39,10 @@ jobs:
     name: Python — lint, tipos y pruebas
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Instalar uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10
         with:
           enable-cache: true
 
