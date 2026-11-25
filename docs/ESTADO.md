@@ -16,6 +16,19 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 - Plan de construcción por fases hasta el MVP → `docs/PLAN.md`.
 - Repositorio inicializado y conectado a `thomaszambrano/SWQ` (privado).
 - `.gitignore` con exclusión de secretos, datasets y modelos.
+- Se incorporó `docs/PLAN_ML_DETECCION.md`, que detalla la parte de ML del detector.
+
+### Matiz entre `PLAN.md` y `PLAN_ML_DETECCION.md`
+
+Los dos dicen cosas distintas sobre grabar sin la cámara IR definitiva, y los dos tienen razón en su ámbito:
+
+- **Para construir el arnés y la línea base**, sirve cualquier video: webcam, celular, carro particular.
+  El arnés es infraestructura de software y no depende de la cámara.
+- **Para entrenar y validar las cabezas IR**, no sirve: el dato de entrenamiento tiene que venir de la misma
+  cámara que verá en producción. Ese es el conjunto de oro de verdad y exige el hardware definitivo.
+
+O sea: se empieza hoy sin hardware, pero ningún número medido con webcam se puede presentar como resultado
+en IR, y el conjunto de oro se regraba cuando llegue el equipo.
 
 ### Decisiones tomadas
 
