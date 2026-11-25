@@ -11,7 +11,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 
 PAQUETES = ("contracts", "detector", "platform", "simulator")
-CARPETAS = (*PAQUETES, "console", "device", "docs", "docs/adr")
+CARPETAS = (*PAQUETES, "console", "device", "docs", "docs/adr", "scripts")
 
 # Patrones que el .gitignore tiene que seguir excluyendo, pase lo que pase.
 EXCLUSIONES = (".env", "*.pem", "*.key", "data/", "*.mp4", "*.tflite", "*.onnx")

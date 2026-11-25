@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Todas las ramas, no sólo main. Si CI sólo corriera en main, una rama de
+    # trabajo quedaría sin revisar hasta abrir el pull request, que es justo
+    # cuando ya hay historial que reescribir si apareció un secreto.
+    branches: ["**"]
   pull_request:
 
 permissions:
@@ -27,10 +30,15 @@ jobs:
           fetch-depth: 0
 
       - name: Instalar gitleaks
-        run: |
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin gitleaks
-          gitleaks version
+        uses: ./.github/actions/instalar-gitleaks
+        with:
+          version: ${{ env.GITLEAKS_VERSION }}
+
+      # Antes de escanear el repositorio hay que probar que el escáner escanea.
+      # Un informe limpio de una herramienta mal configurada se ve idéntico a un
+      # informe limpio de un repositorio limpio.
+      - name: Probar la guarda con un PAT sintético
+        run: python3 -I scripts/verificar_gitleaks.py
 
       - name: Buscar secretos en el historial
         run: gitleaks git --no-banner --redact --verbose .
@@ -40,6 +48,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      # También aquí: si falta, tests/test_guardas_secretos.py se saltaría, y un
+      # skip es indistinguible de un pase en un log verde.
+      - name: Instalar gitleaks
+        uses: ./.github/actions/instalar-gitleaks
+        with:
+          version: ${{ env.GITLEAKS_VERSION }}
 
       - name: Instalar uv
         uses: astral-sh/setup-uv@v10.4.0
