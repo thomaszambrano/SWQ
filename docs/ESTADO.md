@@ -43,11 +43,18 @@ en IR, y el conjunto de oro se regraba cuando llegue el equipo.
 
 ### Siguiente tarea
 
-Terminar la fase 0:
-1. CI con lint, pruebas y escáner de secretos.
-2. **Contrato de eventos v1** (la pieza de diseño real de esta fase).
-3. ADRs de las decisiones ya tomadas.
-4. Investigación de hardware, sin comprar.
+Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
+
+| Subfase | Estado |
+|---|---|
+| 0.1 Repositorio y estructura | Hecho, salvo el esqueleto de carpetas |
+| 0.2 Herramientas y CI (uv, ruff, mypy, pytest, pnpm, biome, gitleaks, Actions) | Pendiente |
+| 0.3 **Contrato de eventos v1** | Pendiente, es la pieza de diseño de la fase |
+| 0.4 Los doce ADR de las decisiones ya tomadas | Pendiente |
+| 0.5 Hardware investigado, sin comprar | Pendiente |
+| 0.6 Gestiones externas (datasets, flota) | Pendiente |
+
+Lo inmediato: 0.1 y 0.2 de corrido, y el contrato de 0.3 como borrador para revisar antes de fijarlo.
 
 ### Bloqueos y gestiones externas en curso
 

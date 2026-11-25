@@ -52,21 +52,203 @@ sin inmovilizar plata antes de saber qué métricas necesitamos.
 Cada fase tiene un **criterio de salida verificable**. No se avanza a la siguiente sin cumplirlo. Las duraciones
 son de trabajo efectivo de una persona, no de calendario.
 
+La fase 0 está desglosada en subfases porque es la que está en curso. Las demás se desglosan igual al entrar
+en ellas: detallar hoy la fase 6 sería inventar precisión que va a cambiar con lo que aprendamos en el camino.
+
 ### Fase 0 — Cimientos · ~1 semana
 
-Nada de esto es glamoroso y todo se paga solo.
+Nada de esto es glamoroso y todo se paga solo. Son seis subfases: tres mecánicas, una de diseño
+(la 0.3, que es la que de verdad importa) y dos gestiones externas que no son código.
 
-- Monorepo con la estructura de §4, CI desde el primer commit, linters, formateo, hooks de pre-commit.
-- **Escáner de secretos en CI.** El proyecto anterior terminó con cuatro `.env` y un `.pem` en la carpeta.
-- Registro de decisiones (ADR). Las ya tomadas en `ARQUITECTURA.md` entran como ADR 1 a 10, para que dentro
-  de seis meses se sepa por qué, y no solo qué.
-- **Contrato de eventos v1**: el esquema del evento de detección, versionado, con la llave de idempotencia.
-  Es la pieza que desacopla todo lo demás, y por eso va primero.
-- Elección de hardware investigada y escrita (SoC, cámara, montaje, alimentación), sin comprar aún.
-- Solicitudes de datasets enviadas.
+| Subfase | Entrega | Bloquea a |
+|---|---|---|
+| 0.1 Repositorio y estructura | Repo vivo con el esqueleto del monorepo | 0.2 |
+| 0.2 Herramientas y CI | Lint, pruebas y escáner de secretos en verde | Todo lo demás |
+| **0.3 Contrato de eventos v1** | La pieza que desacopla los carriles | Fases 1, 2 y 5 |
+| 0.4 ADRs | Las decisiones ya tomadas, registradas | Nada, pero se pierde si se posterga |
+| 0.5 Hardware investigado | Comparativa y elección, sin comprar | Fase 6 |
+| 0.6 Gestiones externas | Datasets solicitados, flota en búsqueda | Fases 6 y 7 |
 
-**Salida:** CI verde en un repositorio vacío pero vivo, contrato de eventos publicado y generando tipos
-para Python y TypeScript, y las dos gestiones externas en curso.
+Orden: 0.1 y 0.2 de corrido, 0.3 con revisión antes de fijarla, 0.4 en paralelo, y 0.5 con 0.6
+corriendo de fondo porque dependen de terceros.
+
+---
+
+#### 0.1 — Repositorio y estructura
+
+**Entrega:** un repositorio donde cada carpeta del monorepo ya existe, aunque esté vacía, para que nadie
+tenga que inventar dónde va lo que escribe.
+
+- Repositorio privado `thomaszambrano/SWQ`, rama `main`.
+- `.gitignore` que excluye secretos (`.env`, `*.pem`, `*.key`), datasets, pesos de modelos, documentos
+  generados y ajustes locales de herramientas.
+- `README.md` que apunta a los documentos y enuncia los cinco principios.
+- `docs/` con `CONTEXTO.md`, `ARQUITECTURA.md`, `PLAN.md`, `PLAN_ML_DETECCION.md` y `ESTADO.md`.
+- Esqueleto de carpetas de §4, cada una con un `README.md` de dos líneas que diga qué vive ahí y qué no.
+
+**Criterio de salida:** la estructura existe en GitHub y no hay ningún archivo suelto en la raíz que debiera
+estar en una carpeta.
+
+**Estado: hecho**, salvo el esqueleto de carpetas.
+
+---
+
+#### 0.2 — Herramientas y CI
+
+**Entrega:** que sea mecánicamente difícil romper el repositorio.
+
+Herramientas elegidas, para no volver a discutirlas:
+
+| Ámbito | Herramienta | Por qué esa |
+|---|---|---|
+| Python: entorno y paquetes | **uv** | Rápido, con workspaces, reemplaza pip, venv y poetry |
+| Python: lint y formato | **ruff** | Una herramienta en vez de flake8, isort y black |
+| Python: tipos | **mypy** | El contrato de eventos vive o muere por los tipos |
+| Python: pruebas | **pytest** + **testcontainers** | El patrón ya probado del backend anterior |
+| TypeScript: paquetes | **pnpm** | Workspaces y disco compartido |
+| TypeScript: lint y formato | **biome** | Una herramienta en vez de ESLint más Prettier |
+| Secretos | **gitleaks** | En pre-commit y en CI |
+| CI | **GitHub Actions** | Un workflow, un job por paquete, con caché |
+
+- Hooks de pre-commit: formato, lint y gitleaks antes de cada commit.
+- Workflow de CI que corre en cada push y en cada pull request.
+- Plantilla de pull request corta: qué cambia, cómo se probó, qué decisión se tomó.
+
+**Criterio de salida (verificable, no declarativo):** un commit de prueba que contenga a propósito un error
+de lint y una cadena con pinta de credencial es **rechazado** por el pre-commit y por CI. Si no se prueba que
+la guarda funciona, no existe.
+
+---
+
+#### 0.3 — Contrato de eventos v1
+
+**Entrega:** la definición única de qué es un evento, generando tipos para los tres lenguajes.
+
+Es la subfase que importa. Permite que el carril de detección y el de plataforma avancen en paralelo sin
+pisarse, y es la que evita el bug de tipos que en el sistema anterior hacía desaparecer en silencio los
+eventos de "posible fatiga".
+
+**a) Fuente de verdad.** Pydantic v2 como fuente, que exporta JSON Schema, y de ahí se generan los tipos de
+TypeScript y de Kotlin. La alternativa seria es Protobuf, que genera los tres lenguajes y versiona mejor,
+pero agrega una cadena de herramientas completa, y el transporte decidido es HTTPS con JSON por lotes. Si el
+ancho de banda llega a doler, se agrega una codificación binaria sin tocar el modelo.
+
+**b) El sobre**, común a todos los eventos. Lleva lo que hace confiable al sistema, no lo que describe al
+hecho:
+
+| Campo | Para qué |
+|---|---|
+| `event_id` (UUIDv7) | Llave de idempotencia. El servidor puede recibirlo diez veces y guardarlo una |
+| `device_id` | Quién lo produjo. Nunca viene del payload: sale de la credencial |
+| `seq` | Secuencia monótona del equipo, para detectar huecos |
+| `occurred_at` | Hora del equipo, que va a estar mal |
+| `uptime_ms` | Tiempo monótono desde el arranque, que no miente sobre el orden |
+| `received_at` | Hora del servidor al recibir |
+| `clock_skew_ms` | La deriva calculada, para poder corregir sin perder el dato original |
+| `schema_version` | Versión del contrato |
+| `detector_version`, `thresholds_version` | Sin esto no se puede comparar una semana contra otra |
+| `kind` + `payload` | El hecho, discriminado por tipo |
+
+**c) Taxonomía v1.**
+
+| Grupo | Eventos |
+|---|---|
+| Detección | `microsleep`, `perclos_high`, `yawn`, `head_nod`, `gaze_off_road`, `no_face`, `camera_blocked`, `low_confidence` |
+| Interacción | `alert_raised`, `alert_escalated`, `driver_confirmed` |
+| Operación | `trip_start`, `trip_end`, `shift_start`, `shift_end`, `odometer` |
+| Salud | `heartbeat` |
+
+La separación entre **lo que el detector vio** (`microsleep`) y **lo que el sistema decidió hacer**
+(`alert_raised`) parece redundante y no lo es: permite cambiar la política de alertas sin invalidar el
+histórico, y responder "de cada diez microsueños detectados, ¿cuántos generaron pito, y cuántos de esos
+tuvieron confirmación?". En el sistema anterior estaban fundidos y por eso no se podía auditar nada.
+
+**d) Reglas de compatibilidad.**
+- Campos nuevos siempre opcionales, con valor por defecto.
+- **Un tipo de evento desconocido se guarda crudo, nunca se descarta.** Va a haber equipos viejos con servidor
+  nuevo y al revés, y la evidencia de un siniestro no se puede perder por una diferencia de versión.
+- Un campo no se reutiliza para otra cosa: se agrega uno nuevo y el viejo se marca obsoleto.
+
+**e) Generadores y pruebas.**
+- Generación de tipos TypeScript y Kotlin a partir del JSON Schema, en CI.
+- Archivos de ejemplo válidos e inválidos, versionados, que las pruebas verifican en los tres lenguajes.
+- Prueba de ida y vuelta: serializar y deserializar no pierde ni cambia nada.
+
+**Criterio de salida:** los tres lenguajes compilan contra el mismo contrato, los ejemplos inválidos son
+rechazados y uno con un tipo desconocido se conserva íntegro.
+
+---
+
+#### 0.4 — Registro de decisiones (ADR)
+
+**Entrega:** que dentro de seis meses se sepa **por qué**, y no solo qué.
+
+Formato corto, un archivo por decisión en `docs/adr/`: contexto, opciones consideradas, decisión,
+consecuencia. Media página, no más.
+
+Las decisiones ya tomadas que entran como ADR iniciales:
+
+| ADR | Decisión |
+|---|---|
+| 001 | El caso, no la alerta, es la unidad del producto |
+| 002 | Equipo Android nativo, no WebView |
+| 003 | Backend en Python con FastAPI, no en TypeScript |
+| 004 | Postgres administrado como única base |
+| 005 | La identidad en la ingesta es del equipo, no del usuario |
+| 006 | Contrato de eventos con Pydantic como fuente |
+| 007 | Telemetría a 1 Hz solo alrededor de los eventos |
+| 008 | El arnés de validación se construye antes que el detector |
+| 009 | Métricas públicas (PERCLOS, KSS) en vez de un puntaje propio |
+| 010 | HTTPS por lotes ahora, MQTT cuando haya volumen |
+| 011 | SSE desde ops-api en vez de suscripción a la base |
+| 012 | El MVP se construye con simulador, sin esperar hardware |
+
+**Criterio de salida:** los doce escritos, y la regla adoptada de que toda decisión no obvia agrega uno.
+
+---
+
+#### 0.5 — Hardware investigado, sin comprar
+
+**Entrega:** un documento comparativo y una elección justificada. La compra ocurre al final de la fase 2.
+
+Requisitos que hay que fijar antes de comparar modelos:
+
+| Requisito | Qué hay que decidir |
+|---|---|
+| Longitud de onda | 940 nm es casi invisible para el conductor; 850 nm da mejor señal. Con gafas el comportamiento cambia, y esa es la prueba que decide |
+| Iluminador IR | Integrado, con alcance y ángulo para la distancia real de cabina |
+| Cámara | Resolución y fps mínimos para medir parpadeo, no solo para ver una cara |
+| SoC | Con NPU, y con delegado disponible. De esto depende el runtime de inferencia |
+| **Apertura del equipo** | Que permita instalar nuestra app con permisos de servicio en primer plano. Muchos equipos DMS son cerrados, y eso los descarta de entrada |
+| Alimentación | 12 y 24 V, con apagado seguro al cortar corriente y arranque automático |
+| Térmica | Rango de operación real de una cabina al sol, no el del catálogo |
+| Montaje | Posición, ángulo y que no estorbe la visual |
+
+Familias a comparar: tabletas o equipos Android industriales con cámara IR, módulos de cámara IR sobre una
+placa tipo RK3588 con NPU, y equipos DMS comerciales **solo si dejan instalar software propio**.
+
+**Criterio de salida:** una tabla comparativa con tres candidatos, una elección escrita con su motivo, y el
+costo por equipo.
+
+---
+
+#### 0.6 — Gestiones externas
+
+**Entrega:** los trámites largos, empezados. No son código y por eso se olvidan hasta que bloquean.
+
+- **Solicitar NTHU-DDD y DMD (Vicomtech).** Requieren formulario y aprobación, y se demoran semanas.
+  Verificar si la licencia permite uso comercial, porque si no, sirven para investigar pero no para el producto.
+- **Descargar MRL Eye y UTA-RLDD**, que son de acceso más directo, y dejarlos fuera del repositorio.
+- **Buscar una flota o un vehículo con conductor.** Un transportador, un dueño de camión, un colectivo.
+  Se necesita en la fase 6 y conseguirlo toma más de lo que uno cree.
+
+**Criterio de salida:** solicitudes enviadas con fecha anotada, y al menos un contacto de flota abierto.
+
+---
+
+**Salida de la fase 0 completa:** CI en verde con la guarda de secretos probada, el contrato de eventos
+generando tipos en los tres lenguajes, los doce ADR escritos, el hardware elegido sobre papel y las dos
+gestiones externas en curso.
 
 ---
 
