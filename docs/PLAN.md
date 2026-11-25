@@ -114,9 +114,18 @@ Herramientas elegidas, para no volver a discutirlas:
 - Workflow de CI que corre en cada push y en cada pull request.
 - Plantilla de pull request corta: qué cambia, cómo se probó, qué decisión se tomó.
 
+El toolchain de TypeScript (pnpm y biome) se configura en **0.3**, no aquí: hoy no hay una sola línea de TS
+en el repositorio, y configuración que no se puede ejecutar es configuración que no se puede verificar.
+En 0.3 aparecen los tipos generados del contrato, y ahí sí tendrá qué revisar.
+
 **Criterio de salida (verificable, no declarativo):** un commit de prueba que contenga a propósito un error
 de lint y una cadena con pinta de credencial es **rechazado** por el pre-commit y por CI. Si no se prueba que
 la guarda funciona, no existe.
+
+> **Verificado el 24 de noviembre de 2026.** gitleaks 8.30 marca llaves privadas, tokens de Slack y Stripe, y
+> los PAT de GitHub, incluido el formato fino `github_pat_` (que es justo el que se filtró en el chat ese día).
+> No marca un `AKIA…` suelto, y hace bien: un identificador de acceso de AWS no es un secreto por sí mismo.
+> La guarda de archivos grandes y la de llaves privadas corren además en pre-commit, antes de cada commit.
 
 ---
 

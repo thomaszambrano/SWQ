@@ -1,0 +1,57 @@
+[project]
+name = "swq"
+version = "0.0.0"
+description = "Seguridad vial para flotas — raíz del monorepo"
+requires-python = ">=3.13"
+dependencies = []
+
+# La raíz no se empaqueta: solo agrupa el workspace y la configuración de herramientas.
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["contracts", "detector", "platform", "simulator"]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.14",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.9",
+]
+
+# -----------------------------------------------------------------------------
+# ruff: lint y formato. Una sola herramienta en vez de flake8, isort y black.
+# -----------------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+# E/F: errores y pyflakes. I: orden de imports. UP: modernización.
+# B: bugbear (los errores que pasan la revisión humana). SIM: simplificaciones.
+# RUF: reglas propias de ruff.
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+# -----------------------------------------------------------------------------
+# mypy en estricto desde el primer día.
+#
+# Activarlo después nunca pasa: cuando el código ya existe, el costo de ponerlo
+# en verde es tan alto que se pospone para siempre. Y el contrato de eventos
+# vive o muere por los tipos: el sistema anterior perdía eventos en silencio
+# por un `as DrowsinessStatus` que el compilador nunca cuestionó.
+# -----------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+files = ["contracts", "detector", "platform", "simulator", "tests"]
+
+# -----------------------------------------------------------------------------
+# pytest
+# -----------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests", "contracts", "detector", "platform", "simulator"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q --strict-markers"

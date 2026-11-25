@@ -47,14 +47,28 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 
 | Subfase | Estado |
 |---|---|
-| 0.1 Repositorio y estructura | Hecho, salvo el esqueleto de carpetas |
-| 0.2 Herramientas y CI (uv, ruff, mypy, pytest, pnpm, biome, gitleaks, Actions) | Pendiente |
-| 0.3 **Contrato de eventos v1** | Pendiente, es la pieza de diseño de la fase |
+| 0.1 Repositorio y estructura | **Hecho** |
+| 0.2 Herramientas y CI | **Hecho** (el toolchain de TypeScript se pospuso a 0.3) |
+| 0.3 **Contrato de eventos v1** | Siguiente. Es la pieza de diseño de la fase |
 | 0.4 Los doce ADR de las decisiones ya tomadas | Pendiente |
 | 0.5 Hardware investigado, sin comprar | Pendiente |
 | 0.6 Gestiones externas (datasets, flota) | Pendiente |
 
-Lo inmediato: 0.1 y 0.2 de corrido, y el contrato de 0.3 como borrador para revisar antes de fijarlo.
+Lo inmediato: el contrato de eventos de 0.3, como borrador para revisar antes de fijarlo. Falta decidir
+la taxonomía v1 (está propuesta en `PLAN.md` §2, subfase 0.3).
+
+### Cómo se trabaja en este repositorio
+
+```
+uvx pre-commit install     # una vez: engancha el hook de git
+uv sync --all-packages     # entorno de Python
+uv run pytest              # pruebas
+uv run ruff check . && uv run mypy
+```
+
+Python se fija en 3.13 con `.python-version`, y uv lo descarga solo. mypy corre en **estricto** desde el
+primer día: activarlo después nunca pasa, porque cuando ya hay código el costo de ponerlo en verde hace que
+se posponga para siempre.
 
 ### Bloqueos y gestiones externas en curso
 
