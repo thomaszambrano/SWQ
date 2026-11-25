@@ -17,6 +17,34 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 - Repositorio inicializado y conectado a `thomaszambrano/SWQ` (privado).
 - `.gitignore` con exclusión de secretos, datasets y modelos.
 - Se incorporó `docs/PLAN_ML_DETECCION.md`, que detalla la parte de ML del detector.
+- Subfases 0.1 y 0.2 ejecutadas: estructura del monorepo, workspace de uv, ruff, mypy estricto,
+  pytest, pre-commit y CI en GitHub Actions.
+
+### Corrección de 0.2: la guarda de secretos estaba declarada, no probada
+
+0.2 se había marcado como hecha sin cumplir su criterio de salida. Tres huecos reales:
+
+| Hueco | Por qué importaba |
+|---|---|
+| pre-commit sólo tenía `detect-private-key` | Busca bloques PEM. Un PAT de GitHub le pasa por el lado, y un PAT es lo que ya se filtró una vez en este proyecto |
+| CI sólo corría en los push a `main` | Una rama de trabajo no se revisaba hasta abrir el pull request, que es cuando ya hay historial que reescribir |
+| No había prueba de que un PAT fuera rechazado | El criterio de salida de 0.2 dice literalmente que si no se prueba que la guarda funciona, no existe |
+
+Cómo quedó: gitleaks es el primer hook de pre-commit y corre en los dos jobs de CI, con una sola
+versión que una prueba verifica contra el workflow. CI corre en los push de todas las ramas.
+`scripts/verificar_gitleaks.py` arma un PAT de grano fino **sintético en tiempo de ejecución** y
+comprueba detección, especificidad de la regla y control negativo.
+
+Lo que se verificó de verdad, no por declaración:
+
+- Un commit real en un clon desechable, con un error de lint y un PAT sintético: hook de secretos y
+  ruff en `Failed`, `git commit` con código 1, **ningún commit creado**.
+- La prueba sabe ponerse roja: apuntada a un escáner falso que nunca encuentra nada, falla.
+- En CI: `10 passed`, sin ningún skip. La prueba **falla en vez de saltarse** cuando la variable `CI`
+  está puesta, porque un skip y un pase se ven casi iguales en un log verde.
+
+La lección, que aplica al resto del plan: una guarda configurada y una guarda probada no son lo mismo,
+y el único criterio de salida que vale es el que falla cuando debe fallar.
 
 ### Matiz entre `PLAN.md` y `PLAN_ML_DETECCION.md`
 
@@ -48,7 +76,7 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 | Subfase | Estado |
 |---|---|
 | 0.1 Repositorio y estructura | **Hecho** |
-| 0.2 Herramientas y CI | **Hecho** (el toolchain de TypeScript se pospuso a 0.3) |
+| 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
 | 0.3 **Contrato de eventos v1** | Siguiente. Es la pieza de diseño de la fase |
 | 0.4 Los doce ADR de las decisiones ya tomadas | Pendiente |
 | 0.5 Hardware investigado, sin comprar | Pendiente |
@@ -60,11 +88,15 @@ la taxonomía v1 (está propuesta en `PLAN.md` §2, subfase 0.3).
 ### Cómo se trabaja en este repositorio
 
 ```
-uvx pre-commit install     # una vez: engancha el hook de git
-uv sync --all-packages     # entorno de Python
-uv run pytest              # pruebas
+uvx pre-commit install        # una vez: engancha el hook de git
+uvx pre-commit install-hooks  # una vez: compila gitleaks (necesita Go)
+uv sync --all-packages        # entorno de Python
+uv run pytest                 # pruebas
 uv run ruff check . && uv run mypy
 ```
+
+Sin `install-hooks`, la prueba de la guarda de secretos se salta en local, avisando. En CI no se salta
+nunca: ahí falla.
 
 Python se fija en 3.13 con `.python-version`, y uv lo descarga solo. mypy corre en **estricto** desde el
 primer día: activarlo después nunca pasa, porque cuando ya hay código el costo de ponerlo en verde hace que
