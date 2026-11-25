@@ -1,0 +1,75 @@
+# ---- Secretos. Nada de esto vuelve a entrar al repositorio ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.keystore
+*.jks
+credentials.json
+service-account*.json
+secrets/
+
+# ---- Datos y modelos (pesados, van fuera del repositorio) ----
+data/
+datasets/
+clips/
+recordings/
+*.mp4
+*.mov
+*.avi
+*.tflite
+*.onnx
+*.pt
+*.pth
+*.task
+models/weights/
+
+# ---- Documentos generados ----
+*.pdf
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# ---- Node / TypeScript ----
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+.npm/
+.pnpm-store/
+
+# ---- Android / Kotlin ----
+*.iml
+.gradle/
+local.properties
+.cxx/
+captures/
+device/build/
+device/*/build/
+
+# ---- Editores y sistema ----
+.DS_Store
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+
+# ---- Salidas locales ----
+*.log
+tmp/
+out/
+reports/
