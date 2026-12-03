@@ -1,8 +1,9 @@
-# Datasets de somnolencia
+# Datasets y pesos preentrenados
 
-Qué son, para qué sirven, qué permite su licencia, y el estado de cada solicitud.
+Qué son, qué permite su licencia, y qué se puede usar para entrenar lo que se vende.
 
-Verificado contra las fuentes oficiales el **3 de diciembre de 2026**.
+Licencias verificadas leyendo la fuente oficial el **3 de diciembre de 2026**. Donde una licencia se
+contradice consigo misma, queda anotada como contradictoria en vez de resuelta hacia el lado cómodo.
 
 ---
 
@@ -24,7 +25,10 @@ alertar a los 3 o 4 segundos y a confundir un parpadeo con un microsueño.
 | **DMD** (Vicomtech) | RGB + profundidad + IR | ~37 | Grande | Formulario + cuenta Box + términos |
 | **DROZY** (ULg) | NIR + EEG/EOG/ECG/EMG, con KSS | 14 | Pequeño | Descarga en ORBi con licencia |
 | **UTA-RLDD** | RGB | 60 | ~30 h | Descarga directa |
-| **MRL Eye** | IR, recortes de ojo | — | ~85k imágenes | Descarga directa |
+| **UL-DD** (dic 2025) | Video 3D + IR + postura + HR/EDA/SpO₂, con KSS | 19 | 24,5 TB | Zenodo restringido, correo institucional |
+| **YawDD** | RGB, cámara bajo el espejo | — | 322 + 29 videos | Login IEEE DataPort, 4,94 GB |
+| **CEW** | RGB, recortes de ojo 24×24 | 2.423 | ~20 MB | Descarga directa |
+| **MRL Eye** | IR, recortes de ojo | — | ~85k imágenes | **No localizable hoy** |
 
 ### NTHU-DDD — el más parecido a nuestro caso
 
@@ -55,8 +59,7 @@ KSS** (Karolinska Sleepiness Scale). Importa porque la regulación europea de so
 en **KSS ≥ 8**, y DROZY es donde esa escala está correlacionada con señales fisiológicas.
 
 **Advertencia:** el release público **ya no incluye las imágenes NIR crudas**, retiradas por espacio. Lo
-que queda valioso son las etiquetas KSS con polisomnografía. Hay que confirmar qué trae hoy antes de
-contar con él para imagen.
+que queda valioso son las etiquetas KSS con polisomnografía.
 
 ### UTA-RLDD — somnolencia real, no actuada
 
@@ -67,37 +70,139 @@ El dato más útil de este dataset no es su tamaño: **observadores humanos clas
 acertaron menos del 60%.** Esa es la medida real de dificultad de la detección temprana, y es el contexto
 que falta cuando un paper reporta 97–98%.
 
-### MRL Eye — para la cabeza de estado de ojo
+### UL-DD — el más completo, y el más cerrado
 
-Recortes de ojo abierto y cerrado en IR. No sirve para somnolencia por sí solo; sirve para entrenar y
-medir el clasificador de estado de ojo, que es una de las cabezas especializadas de la etapa 2.
+Universidad de Louisiana en Lafayette, publicado en diciembre de 2025. 19 sujetos, sesiones continuas de
+40 minutos en estado alerta y somnoliento, con KSS autoevaluado cada cuatro minutos. Video 3D facial,
+video infrarrojo, postura, ritmo cardíaco, actividad electrodérmica, oximetría, temperatura de piel,
+acelerómetro y sensor de agarre del volante.
+
+Es el dataset técnicamente más cercano a lo que querríamos, y el de acceso más restringido: 24,5 TB,
+Zenodo restringido, exige cuenta registrada y **correo institucional o corporativo de I+D** — rechaza
+proveedores de correo personal.
+
+### MRL Eye — no localizable
+
+Estaba en este documento como descarga directa útil desde el primer día. **Esa afirmación no se pudo
+verificar:** la URL del dataset devuelve hoy la página general del laboratorio, sin dataset, sin licencia
+y sin enlace de descarga. Queda como pendiente de rastrear, no como recurso disponible.
 
 ---
 
-## 3. El problema de licencia, que define cómo se usan
+## 3. El veredicto de licencias
 
-**Todos son de licencia académica o de investigación.** La de DROZY lo dice explícitamente: uso para
-investigación y evaluación, **prohibido el desarrollo de producto comercial**. DMD se publica "para uso
-académico y científico". NTHU-DDD va bajo acuerdo de licencia que hay que leer completo antes de firmar.
+Esta es la sección que manda sobre todas las demás. **Ninguna de las fuentes públicas que revisé está
+limpia para entrenar los pesos de un producto comercial.**
 
-Nosotros estamos construyendo un producto comercial. La línea que sale de ahí:
+| Fuente | Lo que dice la licencia | Comercial | Procedencia |
+|---|---|---|---|
+| **DROZY** | Investigación y evaluación; prohíbe desarrollo de producto comercial | **No** | Clara |
+| **CEW** | *"provided for research purposes to a researcher only and not for any commercial use"*, y prohíbe redistribuir | **No** | Clara |
+| **RT-BENE / RT-GENE** | CC BY-NC-SA 4.0; *"commercial usage is not permitted"* | **No** | Clara |
+| **UL-DD** | Campo: CC BY 4.0. Acuerdo de uso: *"scientific research and no other"*. Se contradice | **No** sin aclaración escrita | Clara |
+| **DMD** | "Academic and scientific use" | Por confirmar | Clara |
+| **NTHU-DDD** | Acuerdo de licencia por firmar | Por confirmar | Clara |
+| **YawDD** | Campo: CC BY 4.0. Instrucciones: *"You can use all videos for research"*. Se contradice | Dudoso | Clara |
+| **Open Images V7** | Anotaciones CC BY 4.0 (Google); imágenes CC BY 2.0, con aviso de Google: *"we make no representations or warranties regarding the license status of each image"* | Parcial | Por imagen |
+| **Roboflow Universe** | Plan público: *"you will only use the Services for your own internal, non-commercial use"* | **No** | **Turbia** |
+| **Kaggle (espejos de DDD, NTHUDDD2)** | "Unknown" o derivada de UTA-RLDD sin heredar términos | **No** | **Turbia** |
+| **MRL Eye** | Ninguna licencia localizable | Sin verificar | Sin verificar |
 
-> Estos datasets sirven para **medir y comparar**: construir el arnés, fijar la línea base, saber si una
-> versión es mejor que la anterior. **No** para entrenar los pesos que se venden.
+### Las dos cubetas, y por qué la segunda es la peligrosa
+
+**Procedencia clara, licencia restrictiva.** DROZY, CEW, RT-BENE, UL-DD. Se sabe quién hizo el dato y
+dice explícitamente que no. Molesto, pero honesto y fácil de respetar.
+
+**Etiqueta permisiva, procedencia turbia.** Roboflow, los espejos de Kaggle, repositorios de GitHub que
+declaran CC BY 4.0 sobre imágenes alojadas en Baidu Netdisk y publicadas por alguien que no figura como
+autor del paper. Esta cubeta *parece* resuelta, y no lo está:
+
+> **Un CC BY 4.0 otorgado por quien no es dueño de las imágenes no otorga nada.**
+
+Lo verificado en los términos de Roboflow, que es el caso más documentado:
+
+- El plan público limita el uso a *"your own internal, non-commercial use"*.
+- CC BY 4.0 no es una revisión de nada: es **el valor por defecto** cuando quien sube no especifica
+  licencia (*"If you do not specify a license, then you agree that… such User Content shall be licensed
+  pursuant to the Creative Commons CC BY4.0 License"*).
+- Quien sube garantiza tener los derechos, pero **esa garantía corre hacia Roboflow, no hacia quien
+  descarga**, y Roboflow no verifica nada ni representa nada sobre la procedencia.
+- Y en sus propios términos, *"use by Roboflow to provide the Services pursuant to these terms is a
+  'noncommercial' use"*.
+
+Es el mismo problema del espejo NTHUDDD2 que ya habíamos descartado, pero con una etiqueta de licencia
+encima que lo disimula. Para un producto que procesa **rostros de personas identificables**, esto no es
+una formalidad: es dato biométrico sin cadena de consentimiento.
+
+---
+
+## 4. Los pesos preentrenados: el mismo problema, otra capa
+
+El hallazgo que cambia el plan: **no necesitamos un dataset grande de somnolencia.** La etapa que
+necesita millones de imágenes —detectar la cara y los landmarks— no la entrenamos nosotros, viene de un
+modelo preentrenado. Así que la pregunta de licencia se muda de los datos a los pesos.
+
+Y ahí está la trampa que hay que revisar en cada modelo del proyecto:
+
+| Modelo | Licencia del **código** | Licencia de los **pesos** | ¿Se puede embarcar? |
+|---|---|---|---|
+| **YuNet** (OpenCV Zoo) | MIT | MIT — *"All files in this directory are licensed under MIT License"* | **Sí** |
+| **InsightFace** (RetinaFace, SCRFD) | MIT — *"no limitation for both academic and commercial usage"* | *"available for non-commercial research purposes only"* | **No** |
+| **MediaPipe Face Landmarker** | No declarada en la página oficial | **No declarada** en la página oficial de Google | Por verificar |
+| **PINTO model zoo** | MIT en la raíz | Por modelo; el de RetinaFace trae un MIT **encima de pesos que arriba son no comerciales** | No fiable |
+
+**InsightFace es el caso de referencia para todo el proyecto:** código MIT con la frase explícita de que
+no hay limitación comercial, y pesos restringidos a investigación no comercial, en el mismo repositorio.
+Su política cubre también los pesos que la biblioteca de Python descarga sola. Mirar el badge de licencia
+del repositorio y seguir adelante es exactamente cómo se mete un problema legal en producción — y es la
+biblioteca que casi cualquier tutorial de detección facial usa por defecto.
+
+**Regla que queda fija:** antes de usar cualquier peso preentrenado, se verifica la licencia **de los
+pesos**, no la del repositorio, y se anota aquí con la cita literal. Un modelo convertido (ONNX, TFLite)
+no mejora la licencia de lo que convirtió.
+
+---
+
+## 5. Qué sale de todo esto
+
+La arquitectura de tres etapas absorbe el problema mejor de lo que estaba previsto:
+
+| Etapa | Cuánto dato necesita | De dónde sale |
+|---|---|---|
+| **1. Cara + landmarks** | Millones de imágenes | **Pesos preentrenados de licencia permisiva verificada.** YuNet (MIT) es el candidato; InsightFace queda descartado. No entrenamos nada acá |
+| **2. Cabezas especializadas** (estado de ojo, pose) | Miles de recortes | **Nuestra propia grabación.** Y de todas formas tenía que venir de la cámara IR definitiva |
+| **3. Modelo temporal** | Secuencias de features | Nuestro por construcción: se entrena sobre features, no sobre píxeles |
+
+"Las features son el contrato" era un argumento de modularidad. También es lo que **confina el problema
+de licencias a la etapa 1**, que es justo donde un modelo permisivo lo resuelve. La etapa 2 necesita poco
+dato, y ese poco lo grabamos nosotros con consentimiento.
+
+Y los datasets académicos no se caen del plan. Cambia su papel:
+
+> Los datasets públicos sirven para **medir y comparar**: construir el arnés, fijar la línea base, saber
+> si una versión es mejor que la anterior. **No** para entrenar los pesos que se venden.
 >
 > Lo que se vende se entrena con **nuestro propio conjunto de oro**, grabado con la cámara IR
 > definitiva, con consentimiento, y tratado como dato biométrico bajo la Ley 1581.
 
 Esa separación ya estaba en el plan por una razón técnica — el dato de entrenamiento tiene que venir de
-la misma cámara que verá en producción — y ahora tiene también una razón legal. Las dos apuntan al mismo
-lado.
+la misma cámara que verá en producción — y ahora está verificada como restricción legal de **todas** las
+fuentes revisadas, no de algunas. Las dos razones apuntan al mismo lado.
 
 **Incluso el uso para medir hay que verificarlo.** Si una licencia prohíbe el benchmarking con fines
 comerciales, es mejor saberlo antes de construir el arnés encima.
 
+### La vía pagada, que es una opción real
+
+Existen vendedores que licencian datasets de monitoreo de conductor **con derechos comerciales
+explícitos**, incluidos conjuntos sintéticos que simulan entornos DMS. Cuesta dinero y resuelve el
+problema de raíz: cadena de consentimiento documentada y licencia que permite entrenar. No la descarto;
+queda como gestión para pedir cotización cuando haya presupuesto, y como alternativa si el conjunto de
+oro propio resulta más lento de grabar de lo previsto.
+
 ---
 
-## 4. Lo que no puedo hacer yo
+## 6. Lo que no puedo hacer yo
 
 Tres cosas, y ninguna es un detalle de permisos:
 
@@ -110,7 +215,7 @@ Lo que sigue está listo para enviar. Faltan sólo los datos marcados con «...�
 
 ---
 
-## 5. Solicitud a NTHU-DDD
+## 7. Solicitud a NTHU-DDD
 
 **Pasos:** llenar el *Dataset License Agreement* de la página oficial, firmarlo, y enviarlo adjunto.
 
@@ -125,7 +230,7 @@ Dear NTHU Computer Vision Lab,
 I am writing to request access to the Driver Drowsiness Detection (DDD) dataset.
 
 Requester:    «nombre legal completo»
-Affiliation:  «afiliación — ver nota abajo»
+Affiliation:  «afiliación»
 Role:         «cargo»
 Country:      Colombia
 Email:        «correo»
@@ -158,7 +263,7 @@ y que se descubra después cuesta el proyecto.
 
 ---
 
-## 6. Solicitud a DMD (Vicomtech)
+## 8. Solicitud a DMD (Vicomtech)
 
 **Pasos oficiales:** formulario de descarga en `dmd.vicomtech.org` → crear cuenta de Box si no se tiene
 → aceptar términos y condiciones → llega la carpeta de video por correo.
@@ -181,26 +286,24 @@ directa de cómo anotar en OpenLABEL, que es lo que vamos a necesitar para nuest
 
 ---
 
-## 7. Descargas directas
+## 9. Dónde vive el dato
 
-No requieren solicitud. Van fuera del repositorio — `data/` está en `.gitignore`.
+Fuera del repositorio — `data/` está en `.gitignore`.
 
 ```
 data/
   nthu-ddd/
   dmd/
   uta-rldd/
-  mrl-eye/
   licencias/     ← acuerdos firmados y términos aceptados, nunca en git
 ```
 
-- **UTA-RLDD:** `sites.google.com/view/utarldd/home`. Son ~30 h de video; conviene bajarlo cuando haya
-  arnés que lo consuma, no antes.
-- **MRL Eye:** pequeño y útil desde el primer día para la cabeza de estado de ojo.
+**UTA-RLDD:** `sites.google.com/view/utarldd/home`. Son ~30 h de video; conviene bajarlo cuando haya
+arnés que lo consuma, no antes, y verificar sus términos antes de medir con él.
 
 ---
 
-## 8. Registro de solicitudes
+## 10. Registro de solicitudes
 
 Se llena a medida que se envían. Sin fecha anotada, el criterio de salida de 0.6 no se cumple.
 
@@ -208,9 +311,25 @@ Se llena a medida que se envían. Sin fecha anotada, el criterio de salida de 0.
 |---|---|---|---|---|
 | NTHU-DDD | — | Borrador listo | Por confirmar | Pregunta explícita por uso comercial |
 | DMD | — | Borrador listo | Por confirmar | "Academic and scientific use" |
-| DROZY | — | No solicitada | **No comercial** | Sin NIR crudo en el release público |
+| DROZY | — | Descartada para entrenar | **No comercial** | Sirve por las etiquetas KSS. Sin NIR crudo |
 | UTA-RLDD | — | Descarga directa | Por verificar | Bajar cuando haya arnés |
-| MRL Eye | — | Descarga directa | Por verificar | Útil desde el primer día |
+| UL-DD | — | No solicitada | Contradictoria | Exige correo institucional. 24,5 TB |
+| YawDD | — | No solicitada | Contradictoria | Login IEEE + aviso de suscripción |
+| CEW | — | Descartada | **No comercial** | Prohíbe redistribuir |
+| MRL Eye | — | No localizable | Sin verificar | Rastrear si todavía existe |
+
+---
+
+## 11. Pendientes de verificar
+
+No bloquean la fase 0. Bloquean la fase 2, cuando haya que elegir pesos de verdad.
+
+- [ ] Licencia real de los pesos de **MediaPipe Face Landmarker**, en su model card de Hugging Face
+      (`litert-community/MediaPipe-FaceLandmarker`), no en la página de documentación.
+- [ ] Procedencia de **YuNet**: el repositorio apunta a `ShiqiYu/libfacedetection.train` para el
+      entrenamiento. Hay que verificar con qué dato se entrenó y bajo qué términos.
+- [ ] Si **MRL Eye** sigue publicado en algún lado con licencia verificable.
+- [ ] Cotización de al menos un vendedor comercial de datasets DMS, para tener el precio de la vía limpia.
 
 ---
 
@@ -220,3 +339,12 @@ Se llena a medida que se envían. Sin fecha anotada, el criterio de salida de 0.
 - [DMD, sitio oficial](https://dmd.vicomtech.org/) · [proceso de descarga](https://www.vicomtech.org/en/news/detail/562_vicomtech-develops-the-driver-monitoring-dataset-dmd-an-opensource-driver-monitoring-system-now-available-for-academic-and-scientific-use) · [paper](https://arxiv.org/html/2008.12085v1)
 - [DROZY](https://www.drozy.ulg.ac.be/) · [acuerdo de licencia](https://orbi.uliege.be/bitstream/2268/191620/5/DROZY-LicenseAgreement-20180718.pdf)
 - [UTA-RLDD](https://sites.google.com/view/utarldd/home) · [paper](https://arxiv.org/pdf/1904.07312)
+- [UL-DD en Zenodo](https://zenodo.org/records/17978727) · [paper](https://arxiv.org/pdf/2507.13403)
+- [YawDD en IEEE DataPort](https://ieee-dataport.org/open-access/yawdd-yawning-detection-dataset)
+- [CEW, página oficial](https://parnec.nuaa.edu.cn/_upload/tpl/02/db/731/template731/pages/xtan/ClosedEyeDatabases.html)
+- [RT-GENE / RT-BENE](https://github.com/Tobias-Fischer/rt_gene)
+- [Open Images V7, datos y licencias](https://storage.googleapis.com/openimages/web/factsfigures_v7.html)
+- [Términos de Roboflow](https://roboflow.com/terms)
+- [YuNet en OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)
+- [InsightFace](https://github.com/deepinsight/insightface)
+- [MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker)

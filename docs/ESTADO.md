@@ -4,13 +4,48 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 
 ---
 
-## Última actualización: 24 de noviembre de 2026
+## Última actualización: 3 de diciembre de 2026
 
 ### Dónde vamos
 
-**Fase 0 del plan** (cimientos). No hay código de producto todavía.
+**Fase 0 del plan** (cimientos). No hay código de producto todavía. La taxonomía de eventos ya está
+decidida, así que 0.3 está lista para escribirse.
 
-### Hecho en esta sesión
+### Hecho el 3 de diciembre
+
+- `docs/DATASETS.md`: inventario de datasets con licencias **verificadas en la fuente**, los borradores
+  de solicitud a NTHU-DDD y DMD, y una sección nueva sobre licencias de pesos preentrenados.
+- Búsqueda de datasets de uso libre para entrenar. Resultado: **no existe ninguno limpio**. Ver abajo.
+- **Taxonomía v1 decidida:** 17 tipos en 6 familias, con señales, eventos y casos separados como tres
+  contratos. Queda escrita en `PLAN.md` §2, subfase 0.3.
+- La definición del MVP pasó a **incidentes por 1.000 km monitoreados**, con su cobertura.
+
+### El hallazgo de licencias, que cambió el plan de ML
+
+Se buscaron datasets de somnolencia de uso libre en Hugging Face, Kaggle, Roboflow, Zenodo, IEEE
+DataPort y GitHub. **Ninguna fuente pública está limpia para entrenar los pesos de un producto
+comercial.** Todo cae en dos cubetas:
+
+| Cubeta | Ejemplos | Problema |
+|---|---|---|
+| Procedencia clara, licencia restrictiva | DROZY, CEW, RT-BENE, UL-DD | Dicen explícitamente que no |
+| Etiqueta permisiva, procedencia turbia | Roboflow Universe, espejos de Kaggle | Un CC BY 4.0 de quien no es dueño de las imágenes no otorga nada |
+
+La segunda es la peligrosa porque *parece* resuelta. En Roboflow el CC BY 4.0 es **el valor por defecto
+cuando quien sube no especifica licencia**, su plan público limita el uso a "internal, non-commercial
+use", y Roboflow no representa nada sobre la procedencia.
+
+**Lo que cambia:** el problema no son los datos, son los pesos. La etapa que necesita millones de
+imágenes —cara y landmarks— no la entrenamos nosotros, viene de un modelo preentrenado. Ahí hay que
+verificar la licencia **de los pesos**, no del repositorio: InsightFace tiene código MIT que dice
+"no limitation for both academic and commercial usage" y pesos "for non-commercial research purposes
+only", en el mismo repositorio. YuNet (OpenCV Zoo) sí es MIT en código y pesos.
+
+Esto valida el diseño de tres etapas por una razón no prevista: **confina el problema de licencias a la
+etapa 1**, donde un modelo permisivo lo resuelve. La etapa 2 necesita miles de recortes, no millones, y
+esos los grabamos nosotros — como ya exigía la restricción técnica de usar la cámara IR definitiva.
+
+### Hecho el 24 de noviembre
 
 - Re-evaluación completa de la arquitectura por capas → `docs/ARQUITECTURA.md`.
 - Plan de construcción por fases hasta el MVP → `docs/PLAN.md`.
@@ -71,7 +106,11 @@ en IR, y el conjunto de oro se regraba cuando llegue el equipo.
 | Los tipos de Kotlin se generan y **se compilan ya**, en un módulo JVM puro | Sin un Gradle que los compile, "el contrato es igual en tres lenguajes" sería una intención, no un hecho verificado. Sin SDK de Android: la app después sólo lo consume |
 | El conductor **se identifica en el equipo al iniciar turno** | Atribución auditable sin reconocimiento facial, que metería el MVP de lleno en dato biométrico sensible. Corrección manual desde la consola cuando alguien olvide marcar turno |
 | Métrica principal: incidentes por **1.000 km monitoreados**, nunca sin su cobertura | Normalizar sobre el kilometraje total premiaría al vehículo con la cámara tapada |
-| Los datasets públicos sirven para **medir**, no para entrenar lo que se vende | Todos son de licencia académica o de investigación. Ver `DATASETS.md` |
+| Los datasets públicos sirven para **medir**, no para entrenar lo que se vende | Verificado leyendo las licencias: ninguna fuente pública está limpia para entrenar un producto comercial. Ver `DATASETS.md` §3 |
+| La licencia de un peso preentrenado se verifica **en los pesos**, no en el repositorio | InsightFace: código MIT sin limitación comercial declarada, pesos restringidos a investigación no comercial, en el mismo repo. Es el patrón por defecto, no la excepción |
+| **Taxonomía v1: 17 tipos en 6 familias**, con señales, eventos y casos como tres contratos separados | Mezclarlos duplica la máquina de estados del caso en dos lugares. Y el equipo no puede emitir `device_offline`: si está desconectado, no manda nada |
+| Sin tipo `microsleep`; la observabilidad es **una sola transición**; bostezo y cabeceo son señales | Una cámara observa cierre de párpado, no un microsueño. Tres eventos para el mismo instante inflan el conteo sin agregar información |
+| El sobre lleva `shift_id`, **no `driver_id`** | El equipo no debería afirmar identidad en cada evento. Un turno mal marcado se corrige con un `UPDATE` en vez de reescribir el histórico, y el dato personal queda en una tabla en vez de en millones de filas |
 
 ### Siguiente tarea
 
@@ -81,13 +120,14 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 |---|---|
 | 0.1 Repositorio y estructura | **Hecho** |
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
-| 0.3 **Contrato de eventos v1** | Siguiente. Es la pieza de diseño de la fase |
+| 0.3 **Contrato de eventos v1** | En curso. Taxonomía decidida; falta escribir el código |
 | 0.4 Los doce ADR de las decisiones ya tomadas | Pendiente |
 | 0.5 Hardware investigado, sin comprar | Pendiente |
 | 0.6 Gestiones externas (datasets, flota) | Pendiente |
 
-Lo inmediato: el contrato de eventos de 0.3, como borrador para revisar antes de fijarlo. Falta decidir
-la taxonomía v1 (está propuesta en `PLAN.md` §2, subfase 0.3).
+Lo inmediato: escribir el contrato de 0.3. La taxonomía ya está fijada en `PLAN.md` §2, subfase 0.3:
+modelos de Pydantic v2 como fuente, JSON Schema exportado, tipos de TypeScript y Kotlin generados,
+corpus de oro de ejemplos válidos e inválidos, y pruebas de conformidad en los tres lenguajes.
 
 ### Cómo se trabaja en este repositorio
 
@@ -108,6 +148,10 @@ se posponga para siempre.
 
 ### Bloqueos y gestiones externas en curso
 
-- [ ] Solicitar datasets NTHU-DDD y DMD (tardan semanas en aprobar).
+- [ ] **Decidir con qué afiliación se piden NTHU-DDD y DMD.** Los borradores están listos en
+      `DATASETS.md` §7 y §8; no puedo enviar correo, firmar una licencia ni declarar una afiliación.
+- [ ] Verificar la licencia de los pesos de MediaPipe en su model card, y la procedencia de YuNet
+      (bloquea la fase 2, no la 0).
+- [ ] Pedir cotización a un vendedor comercial de datasets DMS, para tener el precio de la vía limpia.
 - [ ] Conseguir una flota o un vehículo con conductor para grabar (se necesita en la fase 6).
 - [ ] Revocar el token de GitHub que quedó en texto plano en el chat del 24 de noviembre.

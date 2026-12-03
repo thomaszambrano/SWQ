@@ -186,7 +186,22 @@ TypeScript y de Kotlin. La alternativa seria es Protobuf, que genera los tres le
 pero agrega una cadena de herramientas completa, y el transporte decidido es HTTPS con JSON por lotes. Si el
 ancho de banda llega a doler, se agrega una codificación binaria sin tocar el modelo.
 
-**b) El sobre**, común a todos los eventos. Lleva lo que hace confiable al sistema, no lo que describe al
+**b) Tres contratos, no uno.** Lo primero que hay que separar es quién produce qué, porque mezclarlo es
+el error que duplica la máquina de estados en dos lugares:
+
+| Capa | Quién la produce | Garantía | Qué lleva |
+|---|---|---|---|
+| **Señales** | Equipo, continuo | Se puede perder | PERCLOS, parpadeo, pose de cabeza, bostezo, cabeceo, calidad de monitoreo. 1 Hz, ±30 s alrededor del evento |
+| **Eventos** | Equipo → servidor | Al menos una vez, idempotente | Lo que el equipo juzgó significativo y lo que hizo en cabina |
+| **Casos** | Servidor y consola | Transaccional | Correlación, dueño, cierre con motivo, revisión |
+
+Un ejemplo deja clara la frontera: **el equipo no puede emitir `device_offline`.** Si está desconectado,
+no manda nada. Ese hecho sólo puede nacer en el servidor al notar que faltan heartbeats. Lo mismo con el
+cierre de un caso: eso es una acción de una persona en la consola, no un evento del dispositivo.
+
+Esta subfase define la capa del medio. Las otras dos la consumen.
+
+**c) El sobre**, común a todos los eventos. Lleva lo que hace confiable al sistema, no lo que describe al
 hecho:
 
 | Campo | Para qué |
@@ -200,27 +215,78 @@ hecho:
 | `clock_skew_ms` | La deriva calculada, para poder corregir sin perder el dato original |
 | `schema_version` | Versión del contrato |
 | `detector_version`, `thresholds_version` | Sin esto no se puede comparar una semana contra otra |
+| `family` | Permite que un servidor que no conoce un tipo nuevo igual lo clasifique y lo cuente por familia, en vez de guardarlo como un blob opaco |
+| `severity` | Transversal: `info`, `warning`, `critical`. La consola puede ordenar y enrutar sin conocer el tipo |
+| `shift_id` | El turno. **El conductor se resuelve en el servidor desde acá** |
+| `trip_id` | El viaje, nulo en los eventos que son de turno y no de viaje |
+| `episode_id` | Agrupación **local** del equipo, para escalar el pito sin conexión. Distinta del caso del servidor |
 | `kind` + `payload` | El hecho, discriminado por tipo |
 
-**c) Taxonomía v1.**
+El sobre **no lleva `driver_id`**. La identidad se afirma una sola vez, en `shift_start`, y el servidor
+la resuelve desde el turno. Tres razones: el equipo no debería afirmar identidad en cada evento, un turno
+marcado con el conductor equivocado se corrige con un `UPDATE` en vez de reescribir el histórico, y el
+dato personal queda en una tabla en vez de en millones de filas, que es lo que pide la Ley 1581.
 
-| Grupo | Eventos |
+`confidence` y `monitoring_quality` van en el payload de los eventos de detección, no en el sobre: para
+un `shift_start` no significan nada, y un campo que viene nulo en diez de diecisiete tipos es ruido.
+`severity` sí es transversal porque todo evento tiene una, aunque sea `info`.
+
+**d) Taxonomía v1: 17 tipos en 6 familias.**
+
+| Familia | Tipos |
 |---|---|
-| Detección | `microsleep`, `perclos_high`, `yawn`, `head_nod`, `gaze_off_road`, `no_face`, `camera_blocked`, `low_confidence` |
-| Interacción | `alert_raised`, `alert_escalated`, `driver_confirmed` |
-| Operación | `trip_start`, `trip_end`, `shift_start`, `shift_end`, `odometer` |
-| Salud | `heartbeat` |
+| **`drowsiness`** | `prolonged_eye_closure`, `perclos_high`, `drowsiness_detected` |
+| **`distraction`** | `gaze_off_road` |
+| **`observability`** | `monitoring_state_changed` |
+| **`interaction`** | `alert_raised`, `alert_escalated`, `alert_acknowledged`, `alert_timeout`, `alert_delivery_failed` |
+| **`operation`** | `shift_start`, `shift_end`, `trip_start`, `trip_end`, `odometer_sample` |
+| **`health`** | `heartbeat`, `device_fault` |
 
-La separación entre **lo que el detector vio** (`microsleep`) y **lo que el sistema decidió hacer**
-(`alert_raised`) parece redundante y no lo es: permite cambiar la política de alertas sin invalidar el
-histórico, y responder "de cada diez microsueños detectados, ¿cuántos generaron pito, y cuántos de esos
-tuvieron confirmación?". En el sistema anterior estaban fundidos y por eso no se podía auditar nada.
+Cuatro decisiones que explican por qué la lista quedó así:
 
-**d) Reglas de compatibilidad.**
+**Lo observado se separa de lo inferido.** Una cámara observa cierre de párpado; *infiere* somnolencia.
+`prolonged_eye_closure` lleva una duración medida, `drowsiness_detected` lleva un nivel y una confianza.
+Fundirlos es cómo el sistema anterior terminó con un score de 0 a 100 que no se podía falsificar.
+
+**No hay un tipo `microsleep`.** Desde una cámara nunca se observa un microsueño: se observa un párpado
+cerrado. Con el cierre prolongado y el nivel de somnolencia el instante queda completamente descrito, y
+agregar un tercer evento simultáneo para el mismo hecho es inflar el conteo. La palabra "microsueño" vive
+al nivel del **caso**, que es donde la lee una persona.
+
+**La observabilidad es un solo evento de transición.** `monitoring_state_changed` con `from`, `to` y
+`reason` reemplaza a `no_face`, `camera_blocked`, `low_confidence` y a los dos de recuperación. Es
+estrictamente más informativo, porque lleva la transición y no sólo el estado, y permite calcular los
+**kilómetros no monitoreados** reproduciendo las transiciones. Es la pieza que faltaba: en el sistema
+anterior, cuando la cara salía del cuadro el detector se quedaba callado, y silencio era indistinguible
+de "todo bien". **Ausencia de detecciones no es ausencia de somnolencia.**
+
+**El bostezo y el cabeceo no son eventos.** Un bostezo aislado no es un incidente. Son señales que
+alimentan la inferencia y viajan en la ventana de ±30 s, para poder explicar *por qué* alertó. No toda
+detección merece un evento.
+
+Y el ciclo de la alerta queda completo: `alert_timeout` importa porque **que el conductor no responda es
+una señal, no una ausencia**. `alert_acknowledged` reemplaza al ambiguo `driver_confirmed`, que no
+distinguía entre "confirmó que recibió" y "confirmó que estaba dormido".
+
+Lo que sale de la lista no se pierde, cambia de capa:
+
+| Lo que no es un evento del equipo | A dónde va |
+|---|---|
+| Bostezo, cabeceo, PERCLOS continuo, tasa de parpadeo, pose, calidad de monitoreo | Señales de telemetría |
+| Cierre del caso con motivo, asignación de dueño, revisión | Máquina de estados del caso, en el servidor |
+| `device_offline`, `device_online` | Derivados en el servidor de los heartbeats que faltan |
+| Inicio y fin de descanso | Iteración siguiente, cuando haya jornada modelada |
+
+**e) Reglas de compatibilidad.**
 - Campos nuevos siempre opcionales, con valor por defecto.
 - **Un tipo de evento desconocido se guarda crudo, nunca se descarta.** Va a haber equipos viejos con servidor
   nuevo y al revés, y la evidencia de un siniestro no se puede perder por una diferencia de versión.
 - Un campo no se reutiliza para otra cosa: se agrega uno nuevo y el viejo se marca obsoleto.
+
+Estas reglas son la razón para empezar con 17 tipos y no con 30: **agregar un tipo es aditivo y seguro**,
+así que empezar corto cuesta poco. Empezar largo cuesta real, porque cada tipo necesita esquema de
+payload, ejemplos de oro, validación en tres lenguajes y una decisión de qué hace la consola con él. Un
+tipo que nadie produce y nadie consume es peso muerto que igual hay que mantener.
 
 **e) Generadores y pruebas.**
 - Generación de tipos TypeScript y Kotlin a partir del JSON Schema, en CI.
