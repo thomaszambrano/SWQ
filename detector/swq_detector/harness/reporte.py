@@ -214,7 +214,8 @@ def _avisos(corrida: Corrida, cobertura: Cobertura, emparejamiento: Emparejamien
             f"la tolerancia de emparejamiento es la de por omisión (±{TOLERANCIA_MS} ms), que el "
             "ADR 019 eligió por orden de magnitud y no está medida: el número correcto sale de la "
             "dispersión entre dos etiquetadores (`acuerdo.comparar_anotaciones`), y hasta tenerlo "
-            "la tasa de detección y la de falsas alarmas dependen de una constante elegida a ojo"
+            "la tasa de detección y la de falsas alarmas dependen de una constante elegida a ojo. "
+            "`sensibilidad` dice cuánto decide esa constante en este clip"
         )
     if emparejamiento.duplicados:
         cuantos = len(emparejamiento.duplicados)

@@ -86,6 +86,13 @@ entre dos etiquetados del mismo clip— y se niega a dar un número con menos de
 clips para alimentarla, el reporte dice cuál tolerancia se usó y **avisa** cuando es la de por omisión, para
 que nadie lea la tasa de detección sin saber que cuelga de una constante elegida a ojo.
 
+Lo que sí se puede medir hoy es **cuánto importa la constante**, que es una pregunta distinta de cuál
+es la correcta: `harness/sensibilidad.py` vuelve a emparejar el mismo stream a varias tolerancias y
+reporta cuánto se mueve la tasa de detección entre vecinas. Si no se mueve, la deuda es contable y la
+cifra publicada es del detector; si salta, la cifra es en buena parte de la constante y no se debería
+citar sin el barrido al lado. Esto no cierra la decisión abierta —sigue haciendo falta el etiquetado
+doble— pero la vuelve una deuda medida en vez de una deuda declarada.
+
 Este ADR sólo describe el emparejamiento. Que una tasa no viaje sin su cobertura es el ADR 016, y que
 ningún número de simulador cuente como resultado de detección es el ADR 012; las tres reglas viven en el
 mismo módulo y se prueban juntas.
