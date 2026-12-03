@@ -18,3 +18,11 @@ la contraria (ADR 021): el equipo no sabe qué es una anotación ni con qué mé
 correcta —eso sale del acuerdo entre dos etiquetadores y hoy no existe—, dice cuánto de la cifra
 publicada la decide esa constante. Si entre ±500 y ±3000 ms la tasa no se mueve, la deuda es
 contable; si se mueve veinte puntos, el número es en buena parte la constante.
+
+**De dónde sale una anotación:** de una hoja de marcas que escribió una persona, no a mano. El criterio está
+en [`docs/ETIQUETADO.md`](../docs/ETIQUETADO.md) y la decisión de fondo en el ADR 022: se marca lo observable
+—cierres, miradas, conducción— y los episodios, el PERCLOS y el denominador se derivan por regla con los
+umbrales escritos en la hoja. La hoja es el artefacto que se versiona; `anotacion.json` se regenera de ella.
+
+    python -m swq_detector.harness etiquetar marcas/nocturno-01-ana.txt corridas/nocturno-01/anotacion.json
+    python -m swq_detector.harness acuerdo /tmp/ana.json /tmp/beto.json

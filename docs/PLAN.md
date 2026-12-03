@@ -466,7 +466,16 @@ La inversión de orden respecto al proyecto anterior. **El arnés antes que el d
   distribuye, y lo prohíbe en el producto. Lo que se embarca sale de la fase 2.
 - **Datos**: MRL Eye y UTA-RLDD descargados; NTHU-DDD y DMD cuando aprueben; más grabaciones propias con webcam
   y en carro, incluyendo de noche, con gafas y con la cámara mal puesta a propósito.
-- Criterio de etiquetado escrito, y una parte etiquetada dos veces para medir el acuerdo entre etiquetadores.
+- **Criterio de etiquetado escrito** (`docs/ETIQUETADO.md`): qué es un cierre y dónde empieza, qué no se
+  marca, el formato de la hoja de marcas, los casos difíciles resueltos de antemano y el protocolo de doble
+  etiquetado. **Hecho el 3 de diciembre.** La decisión de fondo es el ADR 022: el etiquetador marca tramos
+  de lo que vio —cierres, miradas, conducción— y los episodios, el PERCLOS y el denominador se derivan por
+  regla, con los umbrales escritos en la hoja. La somnolencia no se deriva de nada: entra sólo con una
+  fuente externa declarada, y el convertidor se niega sin ella. `harness/etiquetado.py` convierte la hoja
+  en la anotación con `python -m swq_detector.harness etiquetar`.
+- **Falta la parte etiquetada dos veces**, que es lo que mide el acuerdo entre etiquetadores y lo único que
+  puede fijar la tolerancia del ADR 019. Está bloqueado por dos cosas de afuera: los clips y el segundo
+  etiquetador.
 
 **Salida:** una frase con números reales. *"La línea base tiene X falsas alarmas por hora, detecta microsueños
 de 1 segundo en Y milisegundos y cubre el Z% del tiempo."* A partir de ahí, cada cambio del detector se compara
