@@ -189,8 +189,6 @@ importers:
         specifier: ^2.6.9
         version: 2.6.9
 
-  console: {}
-
   contracts/ts:
     devDependencies:
       '@types/node':
