@@ -21,6 +21,9 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+        # El lockfile de pnpm son varios documentos YAML en un archivo, que este
+        # hook no acepta. No lo escribimos nosotros y pnpm ya lo valida.
+        exclude: ^pnpm-lock\.yaml$
       - id: check-toml
       - id: check-json
       - id: check-merge-conflict

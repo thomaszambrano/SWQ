@@ -1,5 +1,6 @@
 {
   "motivo": "seq=-1. La secuencia es monótona desde cero y sirve para detectar huecos; un valor negativo rompe esa detección.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000114",

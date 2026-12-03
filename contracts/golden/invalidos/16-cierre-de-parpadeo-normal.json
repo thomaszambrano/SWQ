@@ -1,5 +1,6 @@
 {
   "motivo": "closure_ms=140, que es un parpadeo normal (100 a 150 ms). Reportarlo como cierre prolongado es la falsa alarma que hace que el conductor desconecte el equipo.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000110",

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from jsonschema import Draft202012Validator, FormatChecker
 from pydantic import ValidationError
 
 from swq_contracts import PAYLOADS, Event, UnknownEvent, parse
@@ -147,6 +148,63 @@ def test_lo_conservado_no_es_un_tipo_que_el_contrato_conoce(ruta: Path) -> None:
 # -----------------------------------------------------------------------------
 # El esquema versionado
 # -----------------------------------------------------------------------------
+
+
+def _validador_del_esquema() -> Draft202012Validator:
+    comprobador = FormatChecker()
+    assert "date-time" in comprobador.checkers, (
+        "jsonschema se salta `date-time` en silencio si falta rfc3339-validator, "
+        "y entonces esta prueba pasaría sin comprobar nada"
+    )
+    return Draft202012Validator(
+        json.loads(ESQUEMA.read_text(encoding="utf-8")), format_checker=comprobador
+    )
+
+
+@pytest.mark.parametrize("ruta", VALIDOS, ids=_ident)
+def test_el_esquema_publicado_acepta_todo_lo_valido(ruta: Path) -> None:
+    """De este esquema salen los tipos de TypeScript y Kotlin.
+
+    Si rechazara un evento real, la consola o el equipo no podrían ni leerlo.
+    """
+    errores = list(_validador_del_esquema().iter_errors(json.loads(ruta.read_text("utf-8"))))
+    assert not errores, [error.message for error in errores]
+
+
+@pytest.mark.parametrize("ruta", INVALIDOS, ids=_ident)
+def test_la_capa_declarada_es_cierta(ruta: Path) -> None:
+    """Cuánto del contrato alcanza a ver el JSON Schema, medido y no supuesto.
+
+    JSON Schema no puede comparar dos campos entre sí: no hay forma de escribir «perclos
+    tiene que superar a threshold» ni «la familia tiene que corresponder al tipo». Así que
+    de las 21 reglas, 11 son **estructurales** (el esquema las atrapa, y por lo tanto
+    también las atrapan TypeScript y Kotlin) y 10 son **semánticas**: sólo las atrapa el
+    código, y el código es el servidor.
+
+    Eso no es una grieta, es dónde está la frontera: el servidor es la puerta, y el equipo
+    y la consola sólo tienen que coincidir en la estructura. Pero tiene que estar medido,
+    porque «validamos contra el esquema» suena a que valida todo y valida la mitad.
+    """
+    caso: dict[str, Any] = json.loads(ruta.read_text(encoding="utf-8"))
+    capa = caso.get("capa")
+    assert capa in {"estructural", "semantico"}, f"{ruta.name} no declara una capa válida"
+
+    lo_atrapa_el_esquema = bool(list(_validador_del_esquema().iter_errors(caso["evento"])))
+    assert lo_atrapa_el_esquema == (capa == "estructural"), (
+        f"{ruta.name} se declara {capa} pero el esquema "
+        f"{'sí' if lo_atrapa_el_esquema else 'no'} lo rechaza"
+    )
+
+
+def test_el_reparto_entre_capas_no_se_mueve_sin_que_se_note() -> None:
+    """Un número fijo, para que mover una regla de capa sea una decisión y no un descuido.
+
+    Si alguien agrega un ejemplo inválido, tiene que actualizar esta cuenta, y actualizarla
+    obliga a mirar de qué lado quedó.
+    """
+    capas = [json.loads(ruta.read_text(encoding="utf-8"))["capa"] for ruta in INVALIDOS]
+    assert capas.count("estructural") == 11
+    assert capas.count("semantico") == 10
 
 
 def test_el_esquema_guardado_coincide_con_los_modelos() -> None:

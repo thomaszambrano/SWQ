@@ -1,5 +1,6 @@
 {
   "motivo": "event_id es un UUIDv4. v7 ordena por tiempo y no fragmenta el índice; con millones de filas al día eso deja de ser un detalle de estilo.",
+  "capa": "semantico",
   "evento": {
     "schema_version": "1.0",
     "event_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",

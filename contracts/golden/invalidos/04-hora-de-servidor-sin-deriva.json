@@ -1,5 +1,6 @@
 {
   "motivo": "received_at viene lleno y clock_skew_ms no. Los dos se calculan juntos en la ingesta; uno sin el otro significa que alguien escribió la hora a mano.",
+  "capa": "semantico",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000104",

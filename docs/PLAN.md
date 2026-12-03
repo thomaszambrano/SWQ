@@ -288,10 +288,35 @@ así que empezar corto cuesta poco. Empezar largo cuesta real, porque cada tipo 
 payload, ejemplos de oro, validación en tres lenguajes y una decisión de qué hace la consola con él. Un
 tipo que nadie produce y nadie consume es peso muerto que igual hay que mantener.
 
-**e) Generadores y pruebas.**
+**f) Generadores y pruebas.**
 - Generación de tipos TypeScript y Kotlin a partir del JSON Schema, en CI.
 - Archivos de ejemplo válidos e inválidos, versionados, que las pruebas verifican en los tres lenguajes.
 - Prueba de ida y vuelta: serializar y deserializar no pierde ni cambia nada.
+
+El corpus está escrito a mano, no generado desde los modelos. Generado sólo probaría el generador;
+escrito a mano, un cambio que rompa el contrato tiene que romper un archivo, y eso se ve en el diff.
+
+**g) Hasta dónde llega cada lenguaje.** Al escribir las pruebas apareció un número que conviene tener
+a la vista, porque "validamos contra el esquema" suena a que valida todo:
+
+| Capa | De las 21 reglas, atrapa | Qué se le escapa |
+|---|---|---|
+| Pydantic, en el servidor | 21 | Nada. Es la puerta |
+| JSON Schema (y por lo tanto `ajv` en la consola) | 11 | Todo lo que compara dos campos entre sí |
+| kotlinx.serialization, en el equipo | 3 | Rangos, patrones, listas vacías, formatos de fecha |
+
+JSON Schema no puede escribir "`perclos` tiene que superar a `threshold`" ni "la familia tiene que
+corresponder al tipo": no hay forma de comparar dos campos. Y kotlinx comprueba forma, no restricciones:
+`confidence` en 1,4 es un `Double` perfectamente válido.
+
+Eso no es una grieta, es dónde queda la frontera: **el servidor es la puerta**, y el equipo y la consola
+sólo tienen que coincidir en la estructura. Pero tiene dos consecuencias que hay que recordar:
+
+- Cada ejemplo inválido declara su capa (`estructural` o `semantico`), y una prueba verifica que la
+  declaración sea cierta. Si una regla cambia de lado, alguien tiene que decidirlo.
+- **El equipo no puede detectar que armó un evento inválido** (fase 5). Lo va a encolar y lo va a mandar,
+  y el rechazo llega del servidor cuando el hecho ya pasó. Así que un 422 no cuenta como entregado: si la
+  cola borra el evento al recibir un 4xx, la evidencia se pierde en el único lugar donde todavía existía.
 
 **Criterio de salida:** los tres lenguajes compilan contra el mismo contrato, los ejemplos inválidos son
 rechazados y uno con un tipo desconocido se conserva íntegro.

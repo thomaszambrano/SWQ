@@ -1,5 +1,6 @@
 {
   "motivo": "El borde que mantiene honesta la tolerancia a versiones: el tipo es desconocido (se conservaría crudo) PERO al sobre le falta `thresholds_version`. Un evento nuevo se guarda; un evento roto no se guarda por el hecho de ser nuevo. Sin este caso, bastaría inventar un `kind` para que cualquier basura entrara a la base sin validar.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000221",

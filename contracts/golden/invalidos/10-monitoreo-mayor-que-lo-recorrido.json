@@ -1,5 +1,6 @@
 {
   "motivo": "monitored_distance_km mayor que distance_km. No se puede monitorear más de lo que se recorrió, y este es el denominador de la métrica principal: un error acá infla la cobertura.",
+  "capa": "semantico",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-00000000010a",

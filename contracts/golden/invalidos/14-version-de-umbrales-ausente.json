@@ -1,5 +1,6 @@
 {
   "motivo": "Falta thresholds_version. El mismo modelo con umbrales reafinados se comporta distinto; sin esta versión el histórico deja de ser comparable entre semanas.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-00000000010e",

@@ -1,5 +1,6 @@
 {
   "motivo": "confidence=1.4. Una probabilidad mayor que 1 significa que algo en la etapa de inferencia está mal escalado, y hay que verlo ahí, no en la consola.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000111",

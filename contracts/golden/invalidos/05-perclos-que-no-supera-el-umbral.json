@@ -1,5 +1,6 @@
 {
   "motivo": "perclos_high con perclos=0.10 y threshold=0.15. El evento afirma que se superó un umbral que no se superó: no hay nada que reportar.",
+  "capa": "semantico",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000105",

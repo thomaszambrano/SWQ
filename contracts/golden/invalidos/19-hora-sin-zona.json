@@ -1,5 +1,6 @@
 {
   "motivo": "occurred_at sin zona horaria. Un equipo en una cabina puede tener cualquier zona configurada; una hora sin desplazamiento no se puede comparar con la del servidor.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000113",

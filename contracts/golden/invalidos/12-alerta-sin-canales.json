@@ -1,5 +1,6 @@
 {
   "motivo": "alert_raised con channels vacío. Una alerta que no sale por ningún canal no se emitió; si eso pasa de verdad, el evento correcto es alert_delivery_failed.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-00000000010c",

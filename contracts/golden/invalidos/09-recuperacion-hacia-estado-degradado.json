@@ -1,5 +1,6 @@
 {
   "motivo": "reason=recovered con to_state=low_light. Recuperarse significa volver a monitoreo activo; cualquier otra cosa es una degradación disfrazada de recuperación.",
+  "capa": "semantico",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000109",

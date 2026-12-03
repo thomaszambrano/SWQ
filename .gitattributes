@@ -1,1 +1,8 @@
 * text=auto eol=lf
+
+# El wrapper de Gradle para Windows deja de funcionar con finales de línea de Unix.
+*.bat text eol=crlf
+gradlew text eol=lf
+
+# Binario: no tiene sentido intentar normalizarlo ni mostrarlo en un diff.
+*.jar binary

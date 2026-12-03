@@ -1,0 +1,4 @@
+# El workspace de TypeScript. Hoy sólo están los tipos generados del contrato; `console`
+# se agrega acá en la fase 4, cuando exista.
+packages:
+  - "contracts/ts"

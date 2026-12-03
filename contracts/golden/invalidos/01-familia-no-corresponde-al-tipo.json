@@ -1,5 +1,6 @@
 {
   "motivo": "El sobre declara family=health pero prolonged_eye_closure pertenece a drowsiness. Si esto pasara, un servidor que enruta por familia perdería el evento sin error.",
+  "capa": "semantico",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000101",

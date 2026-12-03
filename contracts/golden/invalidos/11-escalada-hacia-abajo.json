@@ -1,5 +1,6 @@
 {
   "motivo": "alert_escalated de hard a soft no es una escalada. Bajar el nivel de una alerta es otra decisión y necesitaría su propio tipo.",
+  "capa": "semantico",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-00000000010b",

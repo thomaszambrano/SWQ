@@ -1,5 +1,6 @@
 {
   "motivo": "monitoring_state_changed de active a active no es una transición. Si se permitiera, el cálculo de kilómetros no monitoreados contaría intervalos que no existen.",
+  "capa": "semantico",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000108",

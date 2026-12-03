@@ -1,5 +1,6 @@
 {
   "motivo": "device_id=tablet-de-juan. El identificador del equipo tiene formato fijo porque se compara contra la credencial en la ingesta; uno de forma libre no se puede verificar.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000112",

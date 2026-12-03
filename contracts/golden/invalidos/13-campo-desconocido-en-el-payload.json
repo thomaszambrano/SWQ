@@ -1,5 +1,6 @@
 {
   "motivo": "El payload trae drowsiness_score, que no está en el contrato. Un campo que el contrato no conoce es un error de versión que hay que ver, no un dato que se traga en silencio. La tolerancia vive un nivel arriba, con los tipos desconocidos.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-00000000010d",

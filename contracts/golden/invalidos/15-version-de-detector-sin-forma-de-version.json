@@ -1,5 +1,6 @@
 {
   "motivo": "detector_version=latest. Una etiqueta móvil hace imposible saber con qué detector se produjo un evento de hace tres meses, que es justo cuando hace falta saberlo.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-00000000010f",

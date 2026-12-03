@@ -1,5 +1,6 @@
 {
   "motivo": "drowsiness_detected sin contributing_signals. Un nivel inferido sin las señales que lo produjeron no es auditable, y es exactamente cómo el detector anterior se volvió opaco.",
+  "capa": "estructural",
   "evento": {
     "schema_version": "1.0",
     "event_id": "0193f0a1-2c00-7000-8000-000000000107",

@@ -8,8 +8,8 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 
 ### Dónde vamos
 
-**Fase 0 del plan** (cimientos). No hay código de producto todavía. La taxonomía de eventos ya está
-decidida, así que 0.3 está lista para escribirse.
+**Fase 0 del plan** (cimientos). **0.3 está hecha:** el contrato de eventos existe, los tres lenguajes
+compilan contra él y las pruebas de conformidad de los tres leen el mismo corpus. Sigue 0.4, los ADR.
 
 ### Hecho el 3 de diciembre
 
@@ -19,6 +19,43 @@ decidida, así que 0.3 está lista para escribirse.
 - **Taxonomía v1 decidida:** 17 tipos en 6 familias, con señales, eventos y casos separados como tres
   contratos. Queda escrita en `PLAN.md` §2, subfase 0.3.
 - La definición del MVP pasó a **incidentes por 1.000 km monitoreados**, con su cobertura.
+- **El contrato de eventos v1, escrito y verificado en los tres lenguajes.** 17 payloads en Pydantic, el
+  sobre con sus cuatro validadores, el JSON Schema versionado, los tipos de TypeScript y Kotlin generados
+  desde él, y un corpus de 43 archivos escritos a mano que leen las pruebas de los tres lenguajes.
+  Python 163 pruebas, TypeScript 46, Kotlin 6. CI tiene ahora un trabajo por lenguaje y un paso que
+  regenera los artefactos y falla si algo quedó desfasado.
+- Toolchain de TypeScript (pnpm 12 + biome 2) y un módulo Gradle de JVM puro con kotlinx.serialization.
+
+### El reparto de validación entre los tres lenguajes
+
+Esto salió al escribir las pruebas y conviene tenerlo a la vista, porque "validamos contra el esquema"
+suena a que valida todo:
+
+| Capa | De las 21 reglas, atrapa | Qué se le escapa |
+|---|---|---|
+| Pydantic, en el servidor | 21 | Nada. Es la puerta |
+| JSON Schema, y por lo tanto `ajv` en la consola | 11 | Todo lo que compara dos campos entre sí |
+| kotlinx.serialization, en el equipo | 3 | Rangos, patrones, listas vacías, formatos de fecha |
+
+JSON Schema no puede expresar "`perclos` tiene que superar a `threshold`": no hay forma de comparar dos
+campos. Y kotlinx comprueba forma, no restricciones. Los números están fijos en pruebas, así que moverlos
+tiene que ser una decisión.
+
+La consecuencia para la fase 5: **el equipo no puede detectar que armó un evento inválido.** Lo encola y
+lo manda, y el rechazo llega del servidor cuando el hecho ya pasó. Así que un 422 no puede contar como
+entregado — si la cola borra el evento al recibir un 4xx, la evidencia se pierde en el único lugar donde
+todavía existía.
+
+### Una trampa de macOS que costó un rato
+
+Los cuatro paquetes del workspace dejaron de importar sin un solo mensaje de error. Causa: algo en la
+máquina le pone la bandera `UF_HIDDEN` a los archivos de `.venv/lib/python3.13/site-packages`, y
+**Python 3.13 se salta en silencio los `.pth` marcados como ocultos** (`site.addpackage` retorna sin
+avisar). No es uv: una instalación recién hecha sale limpia y queda oculta minutos después.
+
+Arreglado de raíz haciendo que `pytest` importe los paquetes por ruta (`pythonpath` en `pyproject.toml`)
+en vez de depender de la instalación editable. `chflags nohidden .venv/lib/python3.13/site-packages/*.pth`
+desbloquea `uv run` cuando vuelva a pasar.
 
 ### El hallazgo de licencias, que cambió el plan de ML
 
@@ -110,6 +147,9 @@ en IR, y el conjunto de oro se regraba cuando llegue el equipo.
 | La licencia de un peso preentrenado se verifica **en los pesos**, no en el repositorio | InsightFace: código MIT sin limitación comercial declarada, pesos restringidos a investigación no comercial, en el mismo repo. Es el patrón por defecto, no la excepción |
 | **Taxonomía v1: 17 tipos en 6 familias**, con señales, eventos y casos como tres contratos separados | Mezclarlos duplica la máquina de estados del caso en dos lugares. Y el equipo no puede emitir `device_offline`: si está desconectado, no manda nada |
 | Sin tipo `microsleep`; la observabilidad es **una sola transición**; bostezo y cabeceo son señales | Una cámara observa cierre de párpado, no un microsueño. Tres eventos para el mismo instante inflan el conteo sin agregar información |
+| Generador de tipos **propio**, en Python, en vez de `json-schema-to-typescript` más algo para Kotlin | El esquema es nuestro y es regular, y lo que hace falta en Kotlin es una forma concreta (`sealed interface` con `@JsonClassDiscriminator`) que los generadores genéricos no producen bien. Dos cadenas de herramientas externas para lograr algo peor no se paga. La defensa contra un generador propio con bugs es que lo generado tiene que compilar y pasar el corpus |
+| El corpus de oro se escribe **a mano**, nunca generado desde los modelos | Generado sólo probaría el generador. A mano, los archivos **son** la especificación, y un cambio que rompa el contrato tiene que romper un archivo |
+| Las reglas que cruzan campos viven **sólo en el servidor** | JSON Schema no puede comparar dos campos, así que de las 21 reglas la consola ve 11 y el equipo 3. El servidor es la puerta; el equipo y la consola sólo tienen que coincidir en la estructura |
 | El sobre lleva `shift_id`, **no `driver_id`** | El equipo no debería afirmar identidad en cada evento. Un turno mal marcado se corrige con un `UPDATE` en vez de reescribir el histórico, y el dato personal queda en una tabla en vez de en millones de filas |
 
 ### Siguiente tarea
@@ -120,14 +160,16 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 |---|---|
 | 0.1 Repositorio y estructura | **Hecho** |
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
-| 0.3 **Contrato de eventos v1** | En curso. Taxonomía decidida; falta escribir el código |
+| 0.3 **Contrato de eventos v1** | **Hecho y verificado.** Los tres lenguajes compilan contra el mismo contrato y leen el mismo corpus |
 | 0.4 Los doce ADR de las decisiones ya tomadas | Pendiente |
 | 0.5 Hardware investigado, sin comprar | Pendiente |
 | 0.6 Gestiones externas (datasets, flota) | Pendiente |
 
-Lo inmediato: escribir el contrato de 0.3. La taxonomía ya está fijada en `PLAN.md` §2, subfase 0.3:
-modelos de Pydantic v2 como fuente, JSON Schema exportado, tipos de TypeScript y Kotlin generados,
-corpus de oro de ejemplos válidos e inválidos, y pruebas de conformidad en los tres lenguajes.
+Lo inmediato: **0.4, los doce ADR.** Las decisiones de la tabla de arriba viven hoy sólo en este archivo,
+que es el lugar donde se pierden: `ESTADO.md` se reescribe cada sesión y un ADR no se toca más. Hay cuatro
+decisiones nuevas sin ADR que son las que más lo necesitan, porque son las que alguien va a querer
+cuestionar dentro de seis meses: la taxonomía de 17 tipos, `shift_id` en vez de `driver_id`, verificar la
+licencia en los pesos y no en el repositorio, y la métrica por kilómetro monitoreado.
 
 ### Cómo se trabaja en este repositorio
 

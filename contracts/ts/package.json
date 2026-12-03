@@ -1,0 +1,21 @@
+{
+  "name": "@swq/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tipos del contrato de eventos, generados desde el JSON Schema",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
