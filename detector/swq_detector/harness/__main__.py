@@ -7,6 +7,7 @@
     python -m swq_detector.harness reproducir anotacion.json corridas/simulada-02 \\
         --latencia-ms 400 --pierde 3 --falsa-alarma-ms 95000 --ciego 120000:180000
     python -m swq_detector.harness sensibilidad corridas/nocturno-01
+    python -m swq_detector.harness etiquetar marcas/nocturno-01-ana.txt anotacion.json
 
 Existe para que medir una corrida no requiera escribir Python. El código de salida es 1
 cuando la corrida no se pudo leer, y **0 aunque las métricas salgan mal**: el arnés reporta,
@@ -14,6 +15,10 @@ no aprueba. Qué tasa es aceptable es una decisión de producto que no vive en u
 
 `sensibilidad` responde la pregunta que `evaluar` sólo podía declarar: cuánto de la tasa
 que acaba de imprimir la decide la tolerancia elegida a ojo del ADR 019.
+
+`etiquetar` es la punta de arriba: la hoja de marcas que escribió una persona se convierte
+en la anotación con la que se mide, derivando los episodios y el PERCLOS por regla
+(`docs/ETIQUETADO.md`, ADR 022). La hoja es lo que se versiona; la anotación se regenera.
 
 `reproducir` es la otra punta: una anotación y un equipo simulado producen la carpeta de
 corrida que `evaluar` mide. No es un resultado de detección y la salida lo dice (ADR 012).
@@ -34,6 +39,7 @@ from .archivos import (
     cargar_corrida,
     guardar_corrida,
 )
+from .etiquetado import EtiquetadoInvalido, anotacion_de_hoja, cargar_hoja
 from .libreto import INICIO_POR_OMISION, LATIDO_MS, Fidelidad, LibretoInvalido, reproducir
 from .metricas import TOLERANCIA_MS
 from .reporte import evaluar
@@ -55,6 +61,19 @@ def _evaluar(args: Namespace) -> int:
 
 def _sensibilidad(args: Namespace) -> int:
     print(barrido(cargar_corrida(args.carpeta), tuple(args.tolerancia_ms)).a_markdown(), end="")
+    return 0
+
+
+def _etiquetar(args: Namespace) -> int:
+    hoja = cargar_hoja(args.marcas)
+    anotacion = anotacion_de_hoja(hoja)
+    args.anotacion.parent.mkdir(parents=True, exist_ok=True)
+    args.anotacion.write_text(anotacion.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    perclos = f"{len(anotacion.perclos)} ventanas de PERCLOS"
+    print(
+        f"{args.anotacion}: {len(anotacion.episodios)} episodios y {perclos}, "
+        f"de `{hoja.etiquetador}` con umbral de cierre de {hoja.umbral_cierre_ms} ms"
+    )
     return 0
 
 
@@ -129,6 +148,13 @@ def construir_parser() -> ArgumentParser:
     )
     barre.set_defaults(funcion=_sensibilidad)
 
+    etiquetar = ordenes.add_parser(
+        "etiquetar", help="convierte una hoja de marcas en la anotación que mide el arnés"
+    )
+    etiquetar.add_argument("marcas", type=Path, help="la hoja de marcas (ver docs/ETIQUETADO.md)")
+    etiquetar.add_argument("anotacion", type=Path, help=f"destino, normalmente un `{ANOTACION}`")
+    etiquetar.set_defaults(funcion=_etiquetar)
+
     acuerdo = ordenes.add_parser("acuerdo", help="compara dos etiquetados del mismo clip")
     acuerdo.add_argument("uno", type=Path)
     acuerdo.add_argument("otro", type=Path)
@@ -196,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     args = construir_parser().parse_args(argv)
     try:
         resultado: int = args.funcion(args)
-    except (CorridaInvalida, LibretoInvalido) as error:
+    except (CorridaInvalida, EtiquetadoInvalido, LibretoInvalido) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     except ValueError as error:

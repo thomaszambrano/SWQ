@@ -115,6 +115,43 @@ TypeScript —lejos de donde se originó— y hace falta `--lockfile-only --forc
 README dicen "vacío hasta la fase 4/5" y eso es una señal puesta a propósito, no una carpeta olvidada. Lo
 que faltaba no era borrarlas, era la guarda. Son 498 pruebas ahora.
 
+### El criterio de etiquetado, y por qué cambió de forma
+
+`docs/ETIQUETADO.md`. Lo que parecía un documento de instrucciones —cómo marcar un video— resultó ser una
+decisión de diseño, y de las grandes: **la anotación es el techo de todo lo que podamos afirmar.** Si la
+referencia es floja, una tasa de detección del 95% dice que el detector se parece a quien etiquetó.
+
+El problema concreto es que de los cuatro tipos de episodio de referencia, **tres no son cosas que alguien
+vea**. Nadie ve un PERCLOS: es una proporción sobre una ventana, y un etiquetador que escribe «0,31» está
+estimando. Nadie ve un nivel de somnolencia: la escala KSS es una autoevaluación, la responde quien tiene
+sueño, no quien lo mira. Y un microsueño tampoco se ve, se deriva de un cierre y un umbral — el ADR 013 ya
+lo había sacado de la taxonomía por esto mismo. Marcar los cuatro de la misma manera hubiera puesto la
+intuición del etiquetador debajo de todas las cifras, y además hubiera hecho ininterpretable el acuerdo
+entre dos personas: no se sabría si discrepan en lo que vieron o en lo que concluyeron.
+
+Entonces el ADR 022: **el etiquetador marca tramos de lo que vio y nada más** —cierres de párpado con el
+criterio P80, mirada fuera de la vía, tramos de conducción, y los tramos donde afirma haber marcado *todos*
+los cierres— y lo demás se deriva por regla. Un episodio de cierre prolongado es un cierre más largo que el
+umbral declarado en la hoja; las ventanas de PERCLOS salen de los mismos cierres y **sólo** dentro de los
+tramos exhaustivos, porque un 0,0 donde nadie miró y un 0,0 con los ojos abiertos se ven iguales en una
+tabla. La somnolencia no se deriva de nada: entra con una fuente externa declarada o no entra, y el
+convertidor se niega.
+
+Dos consecuencias que no se ven venir. Una: **la hoja de marcas es lo que se versiona**, y `anotacion.json`
+se regenera de ella — misma forma que la corrida fija del ADR 021, para que el umbral con el que se derivó
+quede escrito al lado de las marcas en vez de ser una constante que alguien eligió una vez. Dos: la
+somnolencia de referencia no va a existir en las grabaciones propias salvo que se capture el KSS **durante**
+la grabación, lo que convierte una decisión de etiquetado en un requisito del protocolo de grabación — la
+planilla se llena en el carro, no después.
+
+El vistazo al espejo es el caso que mejor muestra el criterio. Se marca, aunque dure medio segundo y no
+vaya a ser ningún episodio: el umbral de la hoja decide cuáles son episodios. Si el etiquetador filtrara a
+ojo, la regla de producto se colaría adentro de la referencia y después no habría cómo medir si la regla
+era buena.
+
+`harness/etiquetado.py` y 34 pruebas. `python -m swq_detector.harness etiquetar <hoja> <anotacion.json>`.
+Lo que falta es lo que no depende de mí: los clips y el segundo etiquetador.
+
 ### Los dos hallazgos del hardware
 
 **La cámara no puede ir por USB.** La idea obvia —una tableta Android robusta con una cámara IR USB— está
@@ -327,7 +364,7 @@ nadie. En orden, y con lo hecho marcado:
 | 2. El arnés completo: entra video con metadatos, salen eventos y reporte | **Hecho en lo que no necesita video.** `harness/libreto.py` cierra el lazo con el equipo simulado y la corrida fija `simulada-01` tiene su respuesta conocida (ADR 021). Falta la punta izquierda: el detector del paso 4, y el conjunto fijo de clips |
 | 3. El simulador hostil (ADR 012) | **Hecho.** `simulator/swq_simulator/`, 95 pruebas: reloj desviado, outbox con la política del ADR 020, red que pierde, corta, acepta a medias y desordena |
 | 4. Línea base geométrica sobre clips de webcam | Necesita tu decisión sobre el conjunto fijo de clips de CI |
-| 5. Criterio de etiquetado y doble etiquetado | Después del 4; es lo que fija la tolerancia del ADR 019 |
+| 5. Criterio de etiquetado y doble etiquetado | **El criterio, hecho.** `docs/ETIQUETADO.md` y el ADR 022; `harness/etiquetado.py` convierte la hoja de marcas en la anotación. **El doble etiquetado, no**: necesita clips y una segunda persona |
 
 Lo que ya se puede decir del arnés: mide falsas alarmas por hora **sobre conducción anotada y sobre tiempo
 monitoreado** (son dos números distintos y el reporte muestra los dos), latencia con signo, PERCLOS contra
@@ -412,4 +449,11 @@ directo a `main`.
       verdad usan los conductores de la flota que se consiga. Criterio: >50% y <20% (ver `HARDWARE.md` §5).
 - [ ] Pedir cotización a un vendedor comercial de datasets DMS, para tener el precio de la vía limpia.
 - [ ] Conseguir una flota o un vehículo con conductor para grabar (se necesita en la fase 6).
+- [ ] **Decidir quién es el segundo etiquetador.** El criterio ya está escrito (`docs/ETIQUETADO.md`) y la
+      cuenta del acuerdo lleva semanas hecha; lo que falta es una segunda persona que marque los mismos
+      clips sin hablar con la primera. Es lo único que puede sacar la tolerancia del ADR 019 de estar
+      elegida a ojo.
+- [ ] **Capturar el KSS durante las grabaciones propias.** Consecuencia del ADR 022: sin una planilla de
+      autoevaluación llenada en el carro cada diez minutos, esos clips no van a tener somnolencia de
+      referencia.
 - [ ] Revocar el token de GitHub que quedó en texto plano en el chat del 24 de noviembre.
