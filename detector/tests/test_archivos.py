@@ -29,6 +29,7 @@ from swq_detector.harness import (
     Fidelidad,
     Procedencia,
     TipoEpisodio,
+    barrido,
     cargar_anotacion,
     cargar_corrida,
     cargar_eventos,
@@ -140,6 +141,20 @@ def test_volver_a_tocar_el_libreto_da_el_mismo_reporte() -> None:
         inicio_del_clip=INICIO_POR_OMISION,
     )
     assert evaluar(corrida).a_markdown() == REPORTE_SIMULADO.read_text(encoding="utf-8")
+
+
+def test_el_875_de_la_corrida_fija_no_lo_decide_la_tolerancia() -> None:
+    """La cifra del reporte fijado sobrevive a mover la constante del ADR 019 veinte veces.
+
+    Los episodios de la corrida duran más que los 400 ms de latencia del libreto, así que el
+    evento cae adentro del tramo etiquetado con tolerancia o sin ella. Mientras esto pase, el
+    87,5% que publica el reporte es del libreto y no de la constante elegida a ojo.
+    """
+    sensibilidad = barrido(cargar_corrida(SIMULADA))
+
+    assert sensibilidad.recorrido == 0.0
+    assert not sensibilidad.la_constante_decide_la_cifra
+    assert {punto.detectados for punto in sensibilidad.puntos} == {7}
 
 
 # ------------------------------------------------------------------- ida y vuelta
@@ -298,6 +313,26 @@ def test_el_cli_devuelve_cero_aunque_las_metricas_salgan_mal(
     guardar_corrida(_corrida(), tmp_path / "corrida")
     assert main(["evaluar", str(tmp_path / "corrida")]) == 0
     assert "| Perdidos | 1 |" in capsys.readouterr().out
+
+
+def test_el_cli_barre_las_tolerancias_de_una_corrida(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["sensibilidad", str(SIMULADA)]) == 0
+    salida = capsys.readouterr().out
+    assert "Sensibilidad a la tolerancia — `simulada-01`" in salida
+    assert "| ±1500 ms ← |" in salida
+    assert "no decide la cifra" in salida
+
+
+def test_el_cli_acepta_las_tolerancias_del_barrido(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["sensibilidad", str(SIMULADA), "--tolerancia-ms", "100", "9000"]) == 0
+    salida = capsys.readouterr().out
+    assert "| ±100 ms |" in salida and "| ±9000 ms |" in salida
+    assert "±1500" not in salida
+
+
+def test_el_cli_no_barre_con_una_sola_tolerancia(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["sensibilidad", str(SIMULADA), "--tolerancia-ms", "1500"]) == 1
+    assert "al menos dos tolerancias distintas" in capsys.readouterr().err
 
 
 def test_el_cli_compara_dos_etiquetados(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

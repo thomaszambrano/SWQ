@@ -40,6 +40,6 @@
 
 ## Avisos
 
-- la tolerancia de emparejamiento es la de por omisión (±1500 ms), que el ADR 019 eligió por orden de magnitud y no está medida: el número correcto sale de la dispersión entre dos etiquetadores (`acuerdo.comparar_anotaciones`), y hasta tenerlo la tasa de detección y la de falsas alarmas dependen de una constante elegida a ojo
+- la tolerancia de emparejamiento es la de por omisión (±1500 ms), que el ADR 019 eligió por orden de magnitud y no está medida: el número correcto sale de la dispersión entre dos etiquetadores (`acuerdo.comparar_anotaciones`), y hasta tenerlo la tasa de detección y la de falsas alarmas dependen de una constante elegida a ojo. `sensibilidad` dice cuánto decide esa constante en este clip
 - 1 evento cayó dentro de un episodio ya emparejado: eso no es falsa alarma, es histéresis que el conductor sí escucha
 - 0 etiquetador(es): sin un segundo etiquetado no hay acuerdo que medir, y la referencia es la opinión de una persona

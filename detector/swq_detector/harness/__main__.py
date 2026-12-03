@@ -6,10 +6,14 @@
         etiquetas/nocturno-01-beto.json
     python -m swq_detector.harness reproducir anotacion.json corridas/simulada-02 \\
         --latencia-ms 400 --pierde 3 --falsa-alarma-ms 95000 --ciego 120000:180000
+    python -m swq_detector.harness sensibilidad corridas/nocturno-01
 
 Existe para que medir una corrida no requiera escribir Python. El código de salida es 1
 cuando la corrida no se pudo leer, y **0 aunque las métricas salgan mal**: el arnés reporta,
 no aprueba. Qué tasa es aceptable es una decisión de producto que no vive en un exit code.
+
+`sensibilidad` responde la pregunta que `evaluar` sólo podía declarar: cuánto de la tasa
+que acaba de imprimir la decide la tolerancia elegida a ojo del ADR 019.
 
 `reproducir` es la otra punta: una anotación y un equipo simulado producen la carpeta de
 corrida que `evaluar` mide. No es un resultado de detección y la salida lo dice (ADR 012).
@@ -33,6 +37,7 @@ from .archivos import (
 from .libreto import INICIO_POR_OMISION, LATIDO_MS, Fidelidad, LibretoInvalido, reproducir
 from .metricas import TOLERANCIA_MS
 from .reporte import evaluar
+from .sensibilidad import TOLERANCIAS, barrido
 
 
 def _evaluar(args: Namespace) -> int:
@@ -45,6 +50,11 @@ def _evaluar(args: Namespace) -> int:
             f"\n(procedencia `{reporte.procedencia}`: esto no es un resultado de detección)",
             file=sys.stderr,
         )
+    return 0
+
+
+def _sensibilidad(args: Namespace) -> int:
+    print(barrido(cargar_corrida(args.carpeta), tuple(args.tolerancia_ms)).a_markdown(), end="")
     return 0
 
 
@@ -102,6 +112,22 @@ def construir_parser() -> ArgumentParser:
     )
     medir.add_argument("--json", action="store_true", help="salida JSON en vez de Markdown")
     medir.set_defaults(funcion=_evaluar)
+
+    barre = ordenes.add_parser(
+        "sensibilidad", help="cuánto cambian las cifras si cambia la tolerancia del ADR 019"
+    )
+    barre.add_argument(
+        "carpeta", type=Path, help=f"carpeta con {MANIFIESTO}, {ANOTACION} y {EVENTOS}"
+    )
+    barre.add_argument(
+        "--tolerancia-ms",
+        type=int,
+        nargs="*",
+        default=list(TOLERANCIAS),
+        metavar="MS",
+        help=f"las tolerancias del barrido (por omisión {', '.join(str(t) for t in TOLERANCIAS)})",
+    )
+    barre.set_defaults(funcion=_sensibilidad)
 
     acuerdo = ordenes.add_parser("acuerdo", help="compara dos etiquetados del mismo clip")
     acuerdo.add_argument("uno", type=Path)

@@ -85,6 +85,13 @@ from .referencia import (
     VentanaPerclos,
 )
 from .reporte import Reporte, Tasa, evaluar
+from .sensibilidad import (
+    SALTO_QUE_IMPORTA,
+    TOLERANCIAS,
+    Punto,
+    Sensibilidad,
+    barrido,
+)
 
 __all__ = [
     "ANOTACION",
@@ -101,7 +108,9 @@ __all__ = [
     "MANIFIESTO",
     "PARES_MINIMOS",
     "PAYLOAD_POR_TIPO",
+    "SALTO_QUE_IMPORTA",
     "SOLAPE_MINIMO",
+    "TOLERANCIAS",
     "TOLERANCIA_MS",
     "Acuerdo",
     "Anotacion",
@@ -120,10 +129,13 @@ __all__ = [
     "Modelo",
     "Par",
     "Procedencia",
+    "Punto",
     "Reporte",
+    "Sensibilidad",
     "Tasa",
     "TipoEpisodio",
     "VentanaPerclos",
+    "barrido",
     "cargar_anotacion",
     "cargar_corrida",
     "cargar_eventos",
