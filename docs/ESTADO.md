@@ -44,13 +44,22 @@ ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el 
 - **Las tres verificaciones de 0.6 que no necesitaban a nadie más.** Dos cambiaron algo: MediaPipe queda
   fuera del producto y los landmarks pasan a ser trabajo nuestro (ADR 018), y el QCS6490 es `v68`, así que
   el ADR 017 deja de estar condicionado. Abajo el detalle.
-- **El primer pedazo de la fase 1: las métricas y el reporte del arnés** (`detector/swq_detector/harness/`,
-  cuatro módulos, 74 pruebas, 277 en todo el repositorio). Son funciones puras sobre una anotación de
-  referencia y un stream de eventos del contrato: no abren video, no cargan pesos, corren en 0,03 s en CI.
-  Tres reglas del proyecto quedaron escritas como tipos y no como advertencias en un README: una `Tasa` no
-  se puede construir sin su tiempo monitoreado (ADR 016), una corrida no se puede evaluar sin declarar su
+- **El primer pedazo de la fase 1: el arnés de medición** (`detector/swq_detector/harness/`, seis módulos,
+  141 pruebas, 348 en todo el repositorio). Son funciones puras sobre una anotación de referencia y un
+  stream de eventos del contrato: no abren video, no cargan pesos, corren en 0,04 s en CI. Tres reglas del
+  proyecto quedaron escritas como tipos y no como advertencias en un README: una `Tasa` no se puede
+  construir sin su tiempo monitoreado (ADR 016), una corrida no se puede evaluar sin declarar su
   `Procedencia` y el Markdown de un simulador abre diciendo que no es un resultado (ADR 012), y la regla de
   emparejamiento —uno a uno, con los duplicados en su propia columna— es el ADR 019 nuevo.
+- **La vuelta sobre los puntos flojos de ese arnés**, que dejó cuatro cosas que no estaban:
+  `acuerdo.py` mide el desacuerdo entre dos etiquetados del mismo clip y de ahí sale el p95 que va a fijar
+  la tolerancia del ADR 019 (se niega a sugerirla con menos de cinco pares); `archivos.py` define la corrida
+  en disco —manifiesto, anotación y `eventos.ndjson`, leído con el `parse` del contrato, el mismo de la
+  ingesta— y `python -m swq_detector.harness` la mide sin escribir Python; hay una corrida sintética fijada
+  en el repositorio con su reporte guardado al lado, para que ninguna cifra se mueva sin salir en un diff; y
+  la cobertura pasó a ser dos, estricta y laxa, porque la cámara tapada y el clip nocturno salían con el
+  mismo número (addendum del ADR 016). Lo que **no** se pudo cerrar es la tolerancia misma: necesita clips
+  doblemente etiquetados, así que por ahora el reporte avisa que el valor que usó está sin medir.
 
 ### Los dos hallazgos del hardware
 
@@ -259,16 +268,19 @@ nadie. En orden, y con lo hecho marcado:
 
 | Paso de la fase 1 | Estado |
 |---|---|
-| 1. Métricas y reporte, sobre secuencias sintéticas | **Hecho.** `detector/swq_detector/harness/`, 74 pruebas, sin video |
+| 1. Métricas y reporte, sobre secuencias sintéticas | **Hecho.** `detector/swq_detector/harness/`, 141 pruebas, sin video |
+| 1b. Acuerdo entre etiquetadores, formato en disco y CLI | **Hecho.** `acuerdo.py`, `archivos.py`, `python -m swq_detector.harness` |
 | 2. El arnés completo: entra video con metadatos, salen eventos y reporte | Siguiente, cuando haya detector que reproducir |
-| 3. El simulador hostil (ADR 012) | En curso: es lo que le va a dar streams de verdad al arnés |
+| 3. El simulador hostil (ADR 012) | Siguiente en empezar: es lo que le va a dar streams de verdad al arnés |
 | 4. Línea base geométrica sobre clips de webcam | Necesita tu decisión sobre el conjunto fijo de clips de CI |
 | 5. Criterio de etiquetado y doble etiquetado | Después del 4; es lo que fija la tolerancia del ADR 019 |
 
 Lo que ya se puede decir del arnés: mide falsas alarmas por hora **sobre conducción anotada y sobre tiempo
 monitoreado** (son dos números distintos y el reporte muestra los dos), latencia con signo, PERCLOS contra
-referencia sólo si las rejillas de ventanas coinciden, cobertura por estado de monitoreo y pérdidas de
-rostro. Lo que todavía **no** mide: nada real, porque no hay un solo clip anotado en el repositorio.
+referencia sólo si las rejillas de ventanas coinciden, cobertura por estado de monitoreo —estricta y laxa,
+que es la diferencia entre un clip difícil y una cámara tapada— y pérdidas de rostro. Lee una corrida de
+disco, la mide desde la línea de comandos, y compara dos etiquetados del mismo clip para decir cuánto se
+contradicen. Lo que todavía **no** mide: nada real, porque no hay un solo clip anotado en el repositorio.
 
 ### Cómo se trabaja en este repositorio
 
