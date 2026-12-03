@@ -16,6 +16,7 @@ members = ["contracts", "detector", "platform", "simulator"]
 # existe solo aca.
 [tool.uv.sources]
 swq-contracts = { workspace = true }
+swq-simulator = { workspace = true }
 
 [dependency-groups]
 dev = [

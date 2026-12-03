@@ -20,11 +20,13 @@ from swq_contracts import MonitoringState
 from swq_detector.harness import (
     ANOTACION,
     EVENTOS,
+    INICIO_POR_OMISION,
     MANIFIESTO,
     Anotacion,
     Corrida,
     CorridaInvalida,
     Episodio,
+    Fidelidad,
     Procedencia,
     TipoEpisodio,
     cargar_anotacion,
@@ -32,6 +34,7 @@ from swq_detector.harness import (
     cargar_eventos,
     evaluar,
     guardar_corrida,
+    reproducir,
 )
 from swq_detector.harness.__main__ import main
 
@@ -40,6 +43,28 @@ from conftest import DETECTOR, INICIO, UMBRALES, Fabrica
 CORRIDAS = Path(__file__).parent / "corridas"
 SINTETICA = CORRIDAS / "sintetica-01"
 REPORTE_FIJADO = CORRIDAS / "sintetica-01.reporte.md"
+SIMULADA = CORRIDAS / "simulada-01"
+REPORTE_SIMULADO = CORRIDAS / "simulada-01.reporte.md"
+
+LIBRETO_DE_LA_SIMULADA = Fidelidad(
+    latencia_ms=400,
+    pierde=(3,),
+    duplica=(1,),
+    falsas_alarmas_ms=(305_000, 455_000),
+    ciego=((120_000, 180_000),),
+    error_perclos=0.02,
+)
+"""El libreto con el que se generó `simulada-01`. Es la respuesta conocida del reporte.
+
+Se regenera con el mismo CLI que la produjo, leyendo su propia anotación:
+
+    python -m swq_detector.harness reproducir \\
+        detector/tests/corridas/simulada-01/anotacion.json detector/tests/corridas/simulada-01 \\
+        --latencia-ms 400 --pierde 3 --duplica 1 \\
+        --falsa-alarma-ms 305000 455000 --ciego 120000:180000 --error-perclos 0.02
+    python -m swq_detector.harness evaluar detector/tests/corridas/simulada-01 \\
+        > detector/tests/corridas/simulada-01.reporte.md
+"""
 
 
 # ------------------------------------------------------- la corrida fija de regresión
@@ -63,6 +88,58 @@ def test_la_corrida_sintetica_no_cuenta_como_resultado_de_deteccion() -> None:
     reporte = evaluar(cargar_corrida(SINTETICA))
     assert not reporte.cuenta_como_resultado_de_deteccion
     assert "no cuenta como resultado de detección" in REPORTE_FIJADO.read_text(encoding="utf-8")
+
+
+# --------------------------------------------- la corrida fija que salió del equipo falso
+
+
+def test_la_corrida_simulada_se_puede_leer_del_repositorio() -> None:
+    corrida = cargar_corrida(SIMULADA)
+    assert corrida.anotacion.clip_id == "simulada-01"
+    assert len(corrida.anotacion.episodios) == 8
+    assert corrida.procedencia is Procedencia.SIMULADOR
+
+
+def test_la_corrida_simulada_da_el_reporte_fijado() -> None:
+    """Lo mismo que la sintética, pero sobre un stream que pasó por outbox y servidor."""
+    reporte = evaluar(cargar_corrida(SIMULADA))
+    assert reporte.a_markdown() == REPORTE_SIMULADO.read_text(encoding="utf-8")
+
+
+def test_el_reporte_fijado_dice_exactamente_lo_que_el_libreto_prometio() -> None:
+    """El archivo del repositorio contra la fidelidad, no contra otra corrida del arnés.
+
+    Esto es lo que no se podía probar antes de tener el equipo falso: que 87,5% sea la cifra
+    correcta y no sólo la cifra estable. Siete de ocho, porque el libreto perdió uno.
+    """
+    reporte = evaluar(cargar_corrida(SIMULADA))
+    episodios = len(reporte_episodios := cargar_corrida(SIMULADA).anotacion.episodios)
+
+    assert reporte.latencia.perdidos == len(LIBRETO_DE_LA_SIMULADA.pierde)
+    assert reporte.latencia.detectados == episodios - len(LIBRETO_DE_LA_SIMULADA.pierde)
+    assert reporte.latencia.tasa_de_deteccion == pytest.approx(7 / 8)
+    assert reporte.duplicados == len(LIBRETO_DE_LA_SIMULADA.duplica)
+    assert reporte.falsas_alarmas.cantidad == len(LIBRETO_DE_LA_SIMULADA.falsas_alarmas_ms)
+    assert reporte.latencia.p50_ms == LIBRETO_DE_LA_SIMULADA.latencia_ms
+    assert reporte.cobertura.fraccion == pytest.approx(0.9)
+    assert reporte.perclos is not None
+    assert reporte.perclos.mae == pytest.approx(LIBRETO_DE_LA_SIMULADA.error_perclos)
+    assert reporte_episodios[3].tipo is TipoEpisodio.PERCLOS_ALTO
+
+
+def test_volver_a_tocar_el_libreto_da_el_mismo_reporte() -> None:
+    """Si el libreto se vuelve a tocar hoy, sale el mismo Markdown que está en el repositorio.
+
+    Los `event_id` cambian —son UUIDv7 con azar— y el reporte no, porque ninguna métrica
+    depende de un identificador. Esta prueba es la que avisa si el equipo simulado cambia de
+    comportamiento sin que nadie regenere la corrida fija.
+    """
+    corrida = reproducir(
+        cargar_corrida(SIMULADA).anotacion,
+        fidelidad=LIBRETO_DE_LA_SIMULADA,
+        inicio_del_clip=INICIO_POR_OMISION,
+    )
+    assert evaluar(corrida).a_markdown() == REPORTE_SIMULADO.read_text(encoding="utf-8")
 
 
 # ------------------------------------------------------------------- ida y vuelta

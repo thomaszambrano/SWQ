@@ -13,6 +13,11 @@ lista de eventos del contrato, así que corren en CI desde hoy, sin cámara y si
 Lo mismo sin escribir Python, sobre una carpeta con las tres piezas que describe `archivos`:
 
     python -m swq_detector.harness evaluar corridas/nocturno-01
+
+Y al revés: el equipo simulado tocando un clip anotado produce la corrida que se mide, con
+el resultado conocido de antemano por la `Fidelidad` que se le escribió (`libreto`).
+
+    corrida = reproducir(anotacion, fidelidad=Fidelidad(latencia_ms=400, pierde=(3,)))
 """
 
 from .acuerdo import (
@@ -34,6 +39,18 @@ from .archivos import (
     guardar_corrida,
 )
 from .corrida import Corrida, Procedencia
+from .libreto import (
+    CONDUCTOR,
+    INICIO_POR_OMISION,
+    LATIDO_MS,
+    PAYLOAD_POR_TIPO,
+    Fidelidad,
+    LibretoInvalido,
+    corrida_de,
+    perclos_del_detector,
+    reproducir,
+    tocar,
+)
 from .metricas import (
     DESFASE_TOLERADO_MS,
     ESTADOS_CONFIABLES,
@@ -71,15 +88,19 @@ from .reporte import Reporte, Tasa, evaluar
 
 __all__ = [
     "ANOTACION",
+    "CONDUCTOR",
     "DESFASE_TOLERADO_MS",
     "DURACION_MINIMA_MS",
     "ESTADOS_CONFIABLES",
     "ESTADOS_LAXOS",
     "ESTADOS_SIN_ROSTRO",
     "EVENTOS",
+    "INICIO_POR_OMISION",
     "KIND_ESPERADO",
+    "LATIDO_MS",
     "MANIFIESTO",
     "PARES_MINIMOS",
+    "PAYLOAD_POR_TIPO",
     "SOLAPE_MINIMO",
     "TOLERANCIA_MS",
     "Acuerdo",
@@ -93,7 +114,9 @@ __all__ = [
     "Emparejamiento",
     "Episodio",
     "EpisodioDetectado",
+    "Fidelidad",
     "Latencias",
+    "LibretoInvalido",
     "Modelo",
     "Par",
     "Procedencia",
@@ -106,6 +129,7 @@ __all__ = [
     "cargar_eventos",
     "comparar_anotaciones",
     "comparar_perclos",
+    "corrida_de",
     "detecciones",
     "emparejar",
     "evaluar",
@@ -114,8 +138,11 @@ __all__ = [
     "latencias",
     "offset_ms",
     "percentil",
+    "perclos_del_detector",
     "perdidas_de_rostro",
     "por_hora",
     "reconstruir_cobertura",
+    "reproducir",
+    "tocar",
     "transiciones",
 ]

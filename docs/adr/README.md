@@ -42,6 +42,7 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [018](018-un-peso-sin-licencia-declarada-no-se-embarca.md) | Un peso sin licencia declarada no se embarca, y la del dato de entrenamiento no se hereda | 3 dic 2026 |
 | [019](019-la-regla-de-emparejamiento-es-la-metrica.md) | La regla de emparejamiento es la métrica: uno a uno y tres resultados | 3 dic 2026 |
 | [020](020-un-outbox-lleno-descarta-por-clase-y-nunca-en-silencio.md) | Un outbox lleno descarta por clase, y nunca en silencio | 3 dic 2026 |
+| [021](021-el-banco-importa-al-equipo-nunca-al-reves.md) | El banco importa al equipo simulado, y el equipo no sabe que lo están midiendo | 3 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -50,4 +51,6 @@ la regla del 015 a los dos modelos candidatos: uno la pasó y el otro no. El 019
 del 008: la regla con la que se emparejan eventos y episodios decide más sobre las cifras que el detector
 mismo, así que no podía quedarse como una constante en el código. El 020 salió de construir el simulador
 del 012: `ARQUITECTURA.md` ya decía que un outbox lleno descarta telemetría antes que eventos, y faltaba
-decidir qué descarta cuando lo que sobra son eventos.
+decidir qué descarta cuando lo que sobra son eventos. El 021 salió de conectar esas dos piezas —el arnés del
+008 y el simulador del 012— y es la decisión de en qué dirección va la dependencia entre quien mide y quien
+es medido.

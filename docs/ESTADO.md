@@ -45,7 +45,7 @@ ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el 
   fuera del producto y los landmarks pasan a ser trabajo nuestro (ADR 018), y el QCS6490 es `v68`, así que
   el ADR 017 deja de estar condicionado. Abajo el detalle.
 - **El primer pedazo de la fase 1: el arnés de medición** (`detector/swq_detector/harness/`, seis módulos,
-  141 pruebas, 443 en todo el repositorio). Son funciones puras sobre una anotación de referencia y un
+  141 pruebas). Son funciones puras sobre una anotación de referencia y un
   stream de eventos del contrato: no abren video, no cargan pesos, corren en 0,04 s en CI. Tres reglas del
   proyecto quedaron escritas como tipos y no como advertencias en un README: una `Tasa` no se puede
   construir sin su tiempo monitoreado (ADR 016), una corrida no se puede evaluar sin declarar su
@@ -71,6 +71,22 @@ ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el 
   (sostiene la atribución del ADR 014). La prueba de punta a punta es un turno de dos horas sin señal: se
   pierden latidos, no se pierde ni una detección, y cuando vuelve la red el servidor recibe el
   `device_fault` que explica el hueco de `seq`.
+- **El lazo cerrado: el equipo falso tocándole un clip anotado al arnés** (`harness/libreto.py`, 34
+  pruebas, 479 en todo el repositorio). Hasta acá las métricas se probaban contra eventos armados a mano
+  en una fábrica del banco, que es justo lo que no se puede embarcar: sin outbox, sin secuencia y sin
+  entrega. Ahora el camino es completo —`anotación → equipo → outbox → entrega → servidor → corrida →
+  reporte`— y lo que se mide es lo que **llegó al servidor**, no lo que el equipo quiso mandar. La pieza
+  que esto resuelve es que **el arnés no podía verificarse a sí mismo**: una `Fidelidad` declara por
+  construcción qué va a pasar (este episodio no se detecta, este otro llega 400 ms tarde, acá la cámara
+  está tapada un minuto), todo por índice y por milisegundo y nunca por probabilidad, y entonces el
+  reporte tiene una respuesta conocida de antemano. Una cifra que no coincide con el libreto es un bug
+  del arnés, no una opinión. La corrida fija `detector/tests/corridas/simulada-01/` es el ejemplo: 8
+  episodios, 7 detectados, 1 duplicado, 2 falsas alarmas, 90% de cobertura, 400 ms de latencia, con el
+  Markdown completo guardado al lado. Lo que quedó decidido es la dirección de la dependencia: el banco
+  importa al equipo simulado y nunca al revés (ADR 021 nuevo), porque al revés sería un equipo que conoce
+  la métrica con la que lo miden. Y el ADR 020 se encontró con el 019 en una prueba: un outbox chico sin
+  red descarta latidos, eso deja un hueco en `seq`, y el arnés **se niega a medir** ese stream en vez de
+  contar como si no hubiera pasado nada.
 
 ### Los dos hallazgos del hardware
 
@@ -281,7 +297,7 @@ nadie. En orden, y con lo hecho marcado:
 |---|---|
 | 1. Métricas y reporte, sobre secuencias sintéticas | **Hecho.** `detector/swq_detector/harness/`, 141 pruebas, sin video |
 | 1b. Acuerdo entre etiquetadores, formato en disco y CLI | **Hecho.** `acuerdo.py`, `archivos.py`, `python -m swq_detector.harness` |
-| 2. El arnés completo: entra video con metadatos, salen eventos y reporte | Siguiente: ya hay quien produzca streams, falta el detector que reproducir |
+| 2. El arnés completo: entra video con metadatos, salen eventos y reporte | **Hecho en lo que no necesita video.** `harness/libreto.py` cierra el lazo con el equipo simulado y la corrida fija `simulada-01` tiene su respuesta conocida (ADR 021). Falta la punta izquierda: el detector del paso 4, y el conjunto fijo de clips |
 | 3. El simulador hostil (ADR 012) | **Hecho.** `simulator/swq_simulator/`, 95 pruebas: reloj desviado, outbox con la política del ADR 020, red que pierde, corta, acepta a medias y desordena |
 | 4. Línea base geométrica sobre clips de webcam | Necesita tu decisión sobre el conjunto fijo de clips de CI |
 | 5. Criterio de etiquetado y doble etiquetado | Después del 4; es lo que fija la tolerancia del ADR 019 |
@@ -292,9 +308,11 @@ referencia sólo si las rejillas de ventanas coinciden, cobertura por estado de 
 que es la diferencia entre un clip difícil y una cámara tapada— y pérdidas de rostro. Lee una corrida de
 disco, la mide desde la línea de comandos, y compara dos etiquetados del mismo clip para decir cuánto se
 contradicen. Y ya hay quien le dé streams: el simulador produce eventos del contrato con red mala y reloj
-desviado, que es lo que va a probar la ingesta de la fase 2 antes de que exista un equipo. Lo que todavía
-**no** mide: nada real, porque no hay un solo clip anotado en el repositorio — y ningún número que salga del
-simulador cuenta como resultado de detección, que es para lo que el arnés exige declarar la `Procedencia`.
+desviado, que es lo que va a probar la ingesta de la fase 2 antes de que exista un equipo. Y ya se le dan:
+el libreto le toca un clip anotado al equipo falso y mide lo que llega, con el resultado sabido de antemano.
+Lo que todavía **no** mide: nada real, porque no hay un solo clip anotado en el repositorio — y ningún número
+que salga del simulador cuenta como resultado de detección, que es para lo que el arnés exige declarar la
+`Procedencia`.
 
 ### Cómo se trabaja en este repositorio
 

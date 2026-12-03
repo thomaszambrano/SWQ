@@ -430,7 +430,16 @@ papel y las dos gestiones externas en curso.
 La inversión de orden respecto al proyecto anterior. **El arnés antes que el detector.**
 
 - **Arnés de reproducción**: entra un video con metadatos, sale una lista de eventos y un reporte de métricas.
-  Corre en CI sobre un conjunto fijo de clips.
+  Corre en CI sobre un conjunto fijo de clips. **El lazo completo está cerrado desde el 3 de diciembre**, con
+  el equipo simulado en lugar del video: `anotación → equipo → outbox → entrega → servidor → corrida → reporte`,
+  en `harness/libreto.py`. Falta la punta de la izquierda, que es el detector de abajo, y el conjunto fijo de
+  clips, que depende de decidir cuáles son.
+- **El arnés no puede verificarse a sí mismo**, y ésta es la pieza que lo resuelve: una `Fidelidad` declara
+  por construcción qué va a pasar —este episodio no se detecta, este otro llega 400 ms tarde, acá la cámara
+  está tapada un minuto— y entonces el reporte tiene una respuesta conocida de antemano. Todo por índice y por
+  milisegundo, nunca por probabilidad. La corrida fija `detector/tests/corridas/simulada-01/` es eso: 8
+  episodios, 7 detectados, 1 duplicado, 2 falsas alarmas, 90% de cobertura y 400 ms de latencia, y el Markdown
+  completo está fijado en el repositorio. La dependencia va del banco al equipo y nunca al revés (ADR 021).
 - **Métricas que reporta cada corrida**: falsas alarmas por hora de conducción, latencia de detección de
   microsueño, PERCLOS contra referencia, cobertura (porcentaje de tiempo con señal confiable) y tasa de pérdida
   de rostro. **Hecho el 3 de diciembre:** `detector/swq_detector/harness/`, seis módulos y 141 pruebas, sin

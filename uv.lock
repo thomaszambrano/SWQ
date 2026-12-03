@@ -701,10 +701,14 @@ version = "0.0.0"
 source = { editable = "detector" }
 dependencies = [
     { name = "swq-contracts" },
+    { name = "swq-simulator" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "swq-contracts", editable = "contracts" }]
+requires-dist = [
+    { name = "swq-contracts", editable = "contracts" },
+    { name = "swq-simulator", editable = "simulator" },
+]
 
 [[package]]
 name = "swq-platform"

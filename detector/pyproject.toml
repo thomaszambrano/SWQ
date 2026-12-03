@@ -3,7 +3,9 @@ name = "swq-detector"
 version = "0.0.0"
 description = "Motor de deteccion: features, reglas, arnes y entrenamiento"
 requires-python = ">=3.13"
-dependencies = ["swq-contracts"]
+# `swq-simulator` entra por el arnes: el banco importa al equipo simulado para tocarle un
+# clip anotado y medir lo que llega. La direccion es esa y no la inversa (ADR 021).
+dependencies = ["swq-contracts", "swq-simulator"]
 
 [build-system]
 requires = ["hatchling"]

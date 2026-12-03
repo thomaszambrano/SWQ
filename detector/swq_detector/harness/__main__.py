@@ -4,14 +4,20 @@
     python -m swq_detector.harness evaluar corridas/nocturno-01 --json
     python -m swq_detector.harness acuerdo etiquetas/nocturno-01-ana.json \\
         etiquetas/nocturno-01-beto.json
+    python -m swq_detector.harness reproducir anotacion.json corridas/simulada-02 \\
+        --latencia-ms 400 --pierde 3 --falsa-alarma-ms 95000 --ciego 120000:180000
 
 Existe para que medir una corrida no requiera escribir Python. El código de salida es 1
 cuando la corrida no se pudo leer, y **0 aunque las métricas salgan mal**: el arnés reporta,
 no aprueba. Qué tasa es aceptable es una decisión de producto que no vive en un exit code.
+
+`reproducir` es la otra punta: una anotación y un equipo simulado producen la carpeta de
+corrida que `evaluar` mide. No es un resultado de detección y la salida lo dice (ADR 012).
 """
 
 import sys
-from argparse import ArgumentParser, Namespace
+from argparse import ArgumentParser, ArgumentTypeError, Namespace
+from datetime import datetime
 from pathlib import Path
 
 from .acuerdo import SOLAPE_MINIMO, comparar_anotaciones
@@ -22,7 +28,10 @@ from .archivos import (
     CorridaInvalida,
     cargar_anotacion,
     cargar_corrida,
+    guardar_corrida,
 )
+from .libreto import INICIO_POR_OMISION, LATIDO_MS, Fidelidad, LibretoInvalido, reproducir
+from .metricas import TOLERANCIA_MS
 from .reporte import evaluar
 
 
@@ -44,6 +53,40 @@ def _acuerdo(args: Namespace) -> int:
         cargar_anotacion(args.uno), cargar_anotacion(args.otro), args.solape_minimo
     )
     print(acuerdo.a_markdown(), end="")
+    return 0
+
+
+def _tramo(texto: str) -> tuple[int, int]:
+    """`120000:180000` → `(120000, 180000)`. Un tramo ciego se escribe con sus dos puntas."""
+    partes = texto.split(":")
+    if len(partes) != 2 or not all(parte.strip().isdigit() for parte in partes):
+        raise ArgumentTypeError(f"`{texto}` no es un tramo `inicio_ms:fin_ms` de dos enteros")
+    return int(partes[0]), int(partes[1])
+
+
+def _reproducir(args: Namespace) -> int:
+    corrida = reproducir(
+        cargar_anotacion(args.anotacion),
+        fidelidad=Fidelidad(
+            latencia_ms=args.latencia_ms,
+            pierde=tuple(args.pierde),
+            duplica=tuple(args.duplica),
+            falsas_alarmas_ms=tuple(args.falsa_alarma_ms),
+            ciego=tuple(args.ciego),
+            error_perclos=args.error_perclos,
+            reporta_perclos=not args.sin_perclos,
+        ),
+        inicio_del_clip=args.inicio,
+        tolerancia_ms=args.tolerancia_ms,
+        latido_cada_ms=args.latido_cada_ms,
+    )
+    guardar_corrida(corrida, args.carpeta)
+    print(f"{args.carpeta}: {len(corrida.eventos)} eventos de `{corrida.procedencia}`")
+    print(
+        f"(procedencia `{corrida.procedencia}`: esto no es un resultado de detección, "
+        "sirve para probar el arnés y el camino del dato)",
+        file=sys.stderr,
+    )
     return 0
 
 
@@ -71,6 +114,55 @@ def construir_parser() -> ArgumentParser:
     )
     acuerdo.set_defaults(funcion=_acuerdo)
 
+    tocar = ordenes.add_parser(
+        "reproducir", help="produce una carpeta de corrida con el equipo simulado"
+    )
+    tocar.add_argument("anotacion", type=Path, help=f"el `{ANOTACION}` del clip")
+    tocar.add_argument("carpeta", type=Path, help="carpeta destino, se crea si no existe")
+    tocar.add_argument("--latencia-ms", type=int, default=0, help="desfase de cada detección")
+    tocar.add_argument(
+        "--pierde", type=int, nargs="*", default=[], metavar="N", help="episodios no detectados"
+    )
+    tocar.add_argument(
+        "--duplica",
+        type=int,
+        nargs="*",
+        default=[],
+        metavar="N",
+        help="episodios con un segundo evento adentro",
+    )
+    tocar.add_argument(
+        "--falsa-alarma-ms",
+        type=int,
+        nargs="*",
+        default=[],
+        metavar="MS",
+        help="offsets con una detección que ningún episodio respalda",
+    )
+    tocar.add_argument(
+        "--ciego",
+        type=_tramo,
+        nargs="*",
+        default=[],
+        metavar="INI:FIN",
+        help="tramos sin monitoreo confiable",
+    )
+    tocar.add_argument("--error-perclos", type=float, default=0.0)
+    tocar.add_argument(
+        "--sin-perclos",
+        action="store_true",
+        help="el detector no entrega ventanas de PERCLOS",
+    )
+    tocar.add_argument("--latido-cada-ms", type=int, default=LATIDO_MS)
+    tocar.add_argument("--tolerancia-ms", type=int, default=TOLERANCIA_MS)
+    tocar.add_argument(
+        "--inicio",
+        type=datetime.fromisoformat,
+        default=INICIO_POR_OMISION,
+        help="hora de pared de t=0 del clip (ISO 8601)",
+    )
+    tocar.set_defaults(funcion=_reproducir)
+
     return parser
 
 
@@ -78,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     args = construir_parser().parse_args(argv)
     try:
         resultado: int = args.funcion(args)
-    except CorridaInvalida as error:
+    except (CorridaInvalida, LibretoInvalido) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     except ValueError as error:
