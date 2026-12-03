@@ -11,6 +11,7 @@
       "!**/.venv",
       "!contracts/golden",
       "!contracts/schema",
+      "!detector/tests/corridas",
       "!contracts/ts/src/contrato.ts",
       "!**/build",
       "!**/.gradle",
