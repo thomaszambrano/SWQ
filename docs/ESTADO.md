@@ -315,25 +315,26 @@ se posponga para siempre.
 
 ### Las ramas del repositorio
 
-`main` es la línea de integración: todo está ahí y siempre en verde. Encima de esa misma historia
-lineal hay una rama por fase entregada, apuntando al commit con el que la fase cerró. No son ramas
-de trabajo paralelo ni se reescribió nada: son marcas, para poder abrir el repositorio por una fase
-y leer sólo lo que esa fase decidió.
+`main` es la línea de integración: **todo** está ahí, siempre en verde, y es la rama por defecto.
+Encima de esa misma historia lineal hay cinco ramas que marcan las entregas que alguien iría a
+buscar sueltas. No son ramas de trabajo paralelo ni se reescribió nada: son marcas.
 
 | Rama | Cierra en | Qué entregó |
 |---|---|---|
 | `fase-0/plan-y-arquitectura` | `542af20` | Arquitectura, plan y desglose de la fase 0 en subfases |
-| `fase-0/cimientos-y-guardas` | `4db4ca2` | 0.1 y 0.2: esqueleto del monorepo, lint, CI y guarda de secretos |
 | `fase-0/datasets-y-taxonomia` | `1801e6b` | Datasets con sus licencias verificadas y la taxonomía v1 |
 | `fase-0/contrato-v1` | `4df0d75` | 0.3: el contrato de eventos v1 compilando en los tres lenguajes |
-| `fase-0/decisiones-adr` | `3fd5e03` | 0.4: dieciséis ADR y la prueba que sostiene la regla |
-| `fase-0/hardware` | `11f0190` | 0.5: la comparativa y la elección, sin comprar |
-| `fase-0/gestiones-externas` | `a7a4a39` | 0.6: las tres verificaciones, dos de ellas cambiaron el plan |
 | `fase-1/arnes-de-metricas` | `a70a43d` | Paso 1: las métricas y el reporte, sin un solo video |
 | `fase-1/simulador-hostil` | `e0c9c2d` | Paso 3: el equipo falso con reloj que miente, outbox acotado y red mala |
 
-De aquí en adelante, cada paso nuevo se trabaja en su propia `fase-N/<paso>` y se fusiona a `main`
-cuando cumple su criterio de salida; la rama se queda como marca del cierre.
+El criterio es que una rama se justifica cuando hay una pieza que se lee sola. Las subfases 0.1,
+0.2, 0.4, 0.5 y 0.6 no la tienen: los cimientos y la CI **son** el repositorio entero, y los ADR,
+el hardware y las gestiones externas viven en `docs/` y se leen desde `main` sin más. Marcarlas
+habría sido ruido con forma de orden.
+
+De aquí en adelante, un paso que deja una pieza propia se trabaja en su `fase-N/<paso>` y se fusiona
+a `main` al cumplir su criterio de salida; la rama se queda como marca del cierre. Lo demás va
+directo a `main`.
 
 ### Bloqueos y gestiones externas en curso
 
