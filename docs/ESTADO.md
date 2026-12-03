@@ -45,7 +45,7 @@ ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el 
   fuera del producto y los landmarks pasan a ser trabajo nuestro (ADR 018), y el QCS6490 es `v68`, así que
   el ADR 017 deja de estar condicionado. Abajo el detalle.
 - **El primer pedazo de la fase 1: el arnés de medición** (`detector/swq_detector/harness/`, seis módulos,
-  141 pruebas, 348 en todo el repositorio). Son funciones puras sobre una anotación de referencia y un
+  141 pruebas, 443 en todo el repositorio). Son funciones puras sobre una anotación de referencia y un
   stream de eventos del contrato: no abren video, no cargan pesos, corren en 0,04 s en CI. Tres reglas del
   proyecto quedaron escritas como tipos y no como advertencias en un README: una `Tasa` no se puede
   construir sin su tiempo monitoreado (ADR 016), una corrida no se puede evaluar sin declarar su
@@ -60,6 +60,17 @@ ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el 
   la cobertura pasó a ser dos, estricta y laxa, porque la cámara tapada y el clip nocturno salían con el
   mismo número (addendum del ADR 016). Lo que **no** se pudo cerrar es la tolerancia misma: necesita clips
   doblemente etiquetados, así que por ahora el reporte avisa que el valor que usó está sin medir.
+- **El simulador hostil** (`simulator/swq_simulator/`, seis módulos, 95 pruebas). Es el equipo falso que
+  produce el mismo contrato que producirá el equipo real, con las fallas que ya se sabe que van a pasar:
+  reloj de pared que miente y deriva mientras el monótono no retrocede, outbox que se llena y descarta por
+  clase, red que pierde el lote, que lo entrega y pierde la respuesta, que acepta medio lote y que lo
+  entrega desordenado, y tipos de evento que el servidor todavía no conoce. La decisión difícil no era el
+  código sino la política: **qué se pierde cuando lo que sobra son eventos**, que es el ADR 020 nuevo — se
+  descarta de lo reconstruible a lo irrenunciable, lo más viejo primero dentro de la clase, nunca en
+  silencio, y nunca las transiciones de monitoreo (sostienen la cobertura del ADR 016) ni el turno
+  (sostiene la atribución del ADR 014). La prueba de punta a punta es un turno de dos horas sin señal: se
+  pierden latidos, no se pierde ni una detección, y cuando vuelve la red el servidor recibe el
+  `device_fault` que explica el hueco de `seq`.
 
 ### Los dos hallazgos del hardware
 
@@ -270,8 +281,8 @@ nadie. En orden, y con lo hecho marcado:
 |---|---|
 | 1. Métricas y reporte, sobre secuencias sintéticas | **Hecho.** `detector/swq_detector/harness/`, 141 pruebas, sin video |
 | 1b. Acuerdo entre etiquetadores, formato en disco y CLI | **Hecho.** `acuerdo.py`, `archivos.py`, `python -m swq_detector.harness` |
-| 2. El arnés completo: entra video con metadatos, salen eventos y reporte | Siguiente, cuando haya detector que reproducir |
-| 3. El simulador hostil (ADR 012) | Siguiente en empezar: es lo que le va a dar streams de verdad al arnés |
+| 2. El arnés completo: entra video con metadatos, salen eventos y reporte | Siguiente: ya hay quien produzca streams, falta el detector que reproducir |
+| 3. El simulador hostil (ADR 012) | **Hecho.** `simulator/swq_simulator/`, 95 pruebas: reloj desviado, outbox con la política del ADR 020, red que pierde, corta, acepta a medias y desordena |
 | 4. Línea base geométrica sobre clips de webcam | Necesita tu decisión sobre el conjunto fijo de clips de CI |
 | 5. Criterio de etiquetado y doble etiquetado | Después del 4; es lo que fija la tolerancia del ADR 019 |
 
@@ -280,7 +291,10 @@ monitoreado** (son dos números distintos y el reporte muestra los dos), latenci
 referencia sólo si las rejillas de ventanas coinciden, cobertura por estado de monitoreo —estricta y laxa,
 que es la diferencia entre un clip difícil y una cámara tapada— y pérdidas de rostro. Lee una corrida de
 disco, la mide desde la línea de comandos, y compara dos etiquetados del mismo clip para decir cuánto se
-contradicen. Lo que todavía **no** mide: nada real, porque no hay un solo clip anotado en el repositorio.
+contradicen. Y ya hay quien le dé streams: el simulador produce eventos del contrato con red mala y reloj
+desviado, que es lo que va a probar la ingesta de la fase 2 antes de que exista un equipo. Lo que todavía
+**no** mide: nada real, porque no hay un solo clip anotado en el repositorio — y ningún número que salga del
+simulador cuenta como resultado de detección, que es para lo que el arnés exige declarar la `Procedencia`.
 
 ### Cómo se trabaja en este repositorio
 

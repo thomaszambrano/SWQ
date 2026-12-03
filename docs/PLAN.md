@@ -446,6 +446,11 @@ La inversión de orden respecto al proyecto anterior. **El arnés antes que el d
   solape temporal, dan Jaccard, desfase de inicio con signo y la tolerancia sugerida para el ADR 019. **La
   cuenta está hecha; el número no**, porque necesita los clips doblemente etiquetados del punto de abajo.
   Hasta entonces cada reporte avisa que la tolerancia que usó está sin medir.
+- **El simulador hostil** (`simulator/swq_simulator/`): el equipo falso que le da streams al arnés y, en la
+  fase 2, a la ingesta. **Hecho el 3 de diciembre**, 95 pruebas. Reloj de pared que miente mientras el
+  monótono se mantiene, outbox acotado con la política de descarte del ADR 020, transporte que pierde,
+  corta la respuesta después de entregar, acepta medio lote y desordena, y un tipo de evento que el
+  servidor no conoce. Todo determinista por semilla: una corrida que falla se vuelve a correr igual.
 - **Línea base geométrica en Python**: EAR, MAR y pose sobre MediaPipe, pero ya calculando PERCLOS y microsueño
   con las definiciones de `ARQUITECTURA.md` §1, no el puntaje inventado del sistema anterior. MediaPipe sirve
   acá y no en el equipo: el ADR 018 lo admite como herramienta de medición en banco, porque eso no se

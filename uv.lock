@@ -699,6 +699,12 @@ requires-dist = [{ name = "pydantic", specifier = ">=2.12" }]
 name = "swq-detector"
 version = "0.0.0"
 source = { editable = "detector" }
+dependencies = [
+    { name = "swq-contracts" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "swq-contracts", editable = "contracts" }]
 
 [[package]]
 name = "swq-platform"
@@ -709,6 +715,16 @@ source = { editable = "platform" }
 name = "swq-simulator"
 version = "0.0.0"
 source = { editable = "simulator" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "swq-contracts" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.10" },
+    { name = "swq-contracts", editable = "contracts" },
+]
 
 [[package]]
 name = "types-jsonschema"
