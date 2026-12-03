@@ -334,7 +334,7 @@ se posponga para siempre.
 ### Las ramas del repositorio
 
 `main` es la línea de integración: **todo** está ahí, siempre en verde, y es la rama por defecto.
-Encima de esa misma historia lineal hay seis ramas que marcan las entregas que alguien iría a
+Encima de esa misma historia lineal hay siete ramas que marcan las entregas que alguien iría a
 buscar sueltas. No son ramas de trabajo paralelo ni se reescribió nada: son marcas.
 
 | Rama | Cierra en | Qué entregó |
@@ -345,6 +345,7 @@ buscar sueltas. No son ramas de trabajo paralelo ni se reescribió nada: son mar
 | `fase-0/decisiones-adr` | `3fd5e03` | 0.4: dieciséis ADR y la prueba que sostiene la regla |
 | `fase-1/arnes-de-metricas` | `a70a43d` | Paso 1: las métricas y el reporte, sin un solo video |
 | `fase-1/simulador-hostil` | `e0c9c2d` | Paso 3: el equipo falso con reloj que miente, outbox acotado y red mala |
+| `fase-1/corridas-simuladas` | `148cabe` | Paso 2: el lazo cerrado — el equipo falso le toca un clip anotado al arnés |
 
 `fase-0/decisiones-adr` marca el corte con el que cerró 0.4, no el registro de decisiones: ahí hay
 dieciséis ADR, y los cuatro que vinieron después —017 a 020, más el refinamiento del 020 que salió
