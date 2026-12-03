@@ -313,6 +313,28 @@ Python se fija en 3.13 con `.python-version`, y uv lo descarga solo. mypy corre 
 primer día: activarlo después nunca pasa, porque cuando ya hay código el costo de ponerlo en verde hace que
 se posponga para siempre.
 
+### Las ramas del repositorio
+
+`main` es la línea de integración: todo está ahí y siempre en verde. Encima de esa misma historia
+lineal hay una rama por fase entregada, apuntando al commit con el que la fase cerró. No son ramas
+de trabajo paralelo ni se reescribió nada: son marcas, para poder abrir el repositorio por una fase
+y leer sólo lo que esa fase decidió.
+
+| Rama | Cierra en | Qué entregó |
+|---|---|---|
+| `fase-0/plan-y-arquitectura` | `542af20` | Arquitectura, plan y desglose de la fase 0 en subfases |
+| `fase-0/cimientos-y-guardas` | `4db4ca2` | 0.1 y 0.2: esqueleto del monorepo, lint, CI y guarda de secretos |
+| `fase-0/datasets-y-taxonomia` | `1801e6b` | Datasets con sus licencias verificadas y la taxonomía v1 |
+| `fase-0/contrato-v1` | `4df0d75` | 0.3: el contrato de eventos v1 compilando en los tres lenguajes |
+| `fase-0/decisiones-adr` | `3fd5e03` | 0.4: dieciséis ADR y la prueba que sostiene la regla |
+| `fase-0/hardware` | `11f0190` | 0.5: la comparativa y la elección, sin comprar |
+| `fase-0/gestiones-externas` | `a7a4a39` | 0.6: las tres verificaciones, dos de ellas cambiaron el plan |
+| `fase-1/arnes-de-metricas` | `a70a43d` | Paso 1: las métricas y el reporte, sin un solo video |
+| `fase-1/simulador-hostil` | `e0c9c2d` | Paso 3: el equipo falso con reloj que miente, outbox acotado y red mala |
+
+De aquí en adelante, cada paso nuevo se trabaja en su propia `fase-N/<paso>` y se fusiona a `main`
+cuando cumple su criterio de salida; la rama se queda como marca del cierre.
+
 ### Bloqueos y gestiones externas en curso
 
 - [ ] **Decidir con qué afiliación se piden NTHU-DDD y DMD.** Los borradores están listos en
