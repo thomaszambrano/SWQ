@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from swq_contracts import DrowsinessLevel, Event, MonitoringState
 from swq_detector.harness import (
+    TOLERANCIA_MS,
     Anotacion,
     Corrida,
     Denominador,
@@ -61,6 +62,9 @@ def _corrida(*eventos: Event, **extra: object) -> Corrida:
         "detector_version": DETECTOR,
         "thresholds_version": UMBRALES,
         "perclos_detector": VENTANAS,
+        # Explícita, y distinta de la de por omisión: una corrida con la tolerancia del ADR 019
+        # sin medir avisa, y acá lo que se prueba es un reporte sin avisos.
+        "tolerancia_ms": 1_200,
     }
     return Corrida.model_validate(base | extra)
 
@@ -112,7 +116,7 @@ def test_el_markdown_lleva_las_dos_tasas_y_la_cobertura(fabrica: Fabrica) -> Non
     assert "40,00/h" in markdown
     assert "32,73/h monitoreada" in markdown
     assert "91,7%" in markdown
-    assert "±1500 ms" in markdown
+    assert "±1200 ms" in markdown
     assert "Ninguno." in markdown
     assert "ADR 012" not in markdown
 
@@ -205,3 +209,72 @@ def test_los_duplicados_se_nombran_como_histeresis_y_no_como_falsas_alarmas(
 def test_un_solo_etiquetador_avisa_que_la_referencia_es_una_opinion(fabrica: Fabrica) -> None:
     corrida = _corrida_completa(fabrica, anotacion=_anotacion(etiquetadores=("ana",)))
     assert any("etiquetador(es)" in aviso for aviso in evaluar(corrida).avisos)
+
+
+def test_la_tolerancia_por_omision_avisa_que_no_esta_medida(fabrica: Fabrica) -> None:
+    """La decisión abierta del ADR 019 viaja en el reporte, no en el ADR solamente.
+
+    Mientras la tolerancia sea la de por omisión, la tasa de detección depende de una
+    constante elegida a ojo, y quien lea el reporte tiene que saberlo sin ir al ADR.
+    """
+    reporte = evaluar(_corrida_completa(fabrica, tolerancia_ms=TOLERANCIA_MS))
+    assert any("no está medida" in aviso for aviso in reporte.avisos)
+    assert any("ADR 019" in aviso for aviso in reporte.avisos)
+
+
+def test_una_tolerancia_elegida_a_proposito_no_avisa(fabrica: Fabrica) -> None:
+    reporte = evaluar(_corrida_completa(fabrica, tolerancia_ms=TOLERANCIA_MS + 1))
+    assert not any("ADR 019" in aviso for aviso in reporte.avisos)
+
+
+def test_sin_tiempo_de_conduccion_avisa_que_el_denominador_es_el_clip_completo(
+    fabrica: Fabrica,
+) -> None:
+    """Sin `conduccion_ms` las tasas incluyen el tiempo detenido y salen más bajas."""
+    corrida = _corrida_completa(fabrica, anotacion=_anotacion(conduccion_ms=None))
+    reporte = evaluar(corrida)
+    assert reporte.denominador is Denominador.CLIP_COMPLETO
+    assert any("el denominador es el clip completo" in aviso for aviso in reporte.avisos)
+
+
+def test_con_tiempo_de_conduccion_no_avisa_del_denominador(fabrica: Fabrica) -> None:
+    reporte = evaluar(_corrida_completa(fabrica))
+    assert not any("denominador es el clip completo" in aviso for aviso in reporte.avisos)
+
+
+# ------------------------------------------------- las dos coberturas, estricta y laxa
+
+
+def test_un_clip_oscuro_se_distingue_de_una_camara_tapada(fabrica: Fabrica) -> None:
+    """La misma cobertura estricta, dos problemas distintos, y el reporte lo dice.
+
+    Con poca luz el detector sigue viendo y desconfía; con la lente tapada no ve nada. Si
+    sólo se reporta la cobertura estricta, los dos clips salen con el mismo 16,7% y nadie
+    sabe si hay que mejorar el detector o limpiar el vidrio.
+    """
+    oscuro = evaluar(
+        _corrida(
+            fabrica.cambio(10_000, MonitoringState.ACTIVE, MonitoringState.LOW_LIGHT, 10_000),
+            fabrica.cambio(110_000, MonitoringState.LOW_LIGHT, MonitoringState.ACTIVE, 100_000),
+        )
+    )
+    tapada = evaluar(
+        _corrida(
+            fabrica.cambio(10_000, MonitoringState.ACTIVE, MonitoringState.CAMERA_BLOCKED, 10_000),
+            fabrica.cambio(
+                110_000, MonitoringState.CAMERA_BLOCKED, MonitoringState.ACTIVE, 100_000
+            ),
+        )
+    )
+
+    assert oscuro.cobertura.ms_confiables == tapada.cobertura.ms_confiables == 20_000
+    assert oscuro.cobertura.fraccion_laxa == pytest.approx(1.0)
+    assert tapada.cobertura.fraccion_laxa == pytest.approx(1 / 6)
+    assert any("clip difícil y no una cámara tapada" in aviso for aviso in oscuro.avisos)
+    assert not any("cámara tapada" in aviso for aviso in tapada.avisos)
+
+
+def test_el_markdown_lleva_las_dos_coberturas(fabrica: Fabrica) -> None:
+    markdown = evaluar(_corrida_completa(fabrica)).a_markdown()
+    assert "| Cobertura | 91,7%" in markdown
+    assert "| Cobertura laxa | 91,7%" in markdown

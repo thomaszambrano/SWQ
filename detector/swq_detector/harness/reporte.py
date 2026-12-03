@@ -15,6 +15,7 @@ from pydantic import Field
 
 from .corrida import Corrida, Procedencia
 from .metricas import (
+    TOLERANCIA_MS,
     Cobertura,
     ComparacionPerclos,
     Emparejamiento,
@@ -121,6 +122,8 @@ class Reporte(Modelo):
             f"| Denominador | `{self.denominador}`, {_num(self.ms_denominador / 1000)} s |",
             f"| Cobertura | {_pct(self.cobertura.fraccion)} "
             f"({_num(confiables / 1000)} s confiables de {_num(self.duracion_ms / 1000)} s) |",
+            f"| Cobertura laxa | {_pct(self.cobertura.fraccion_laxa)} "
+            f"({_num(self.cobertura.ms_laxos / 1000)} s viendo, aunque dudando) |",
             f"| Tolerancia de emparejamiento | ±{self.tolerancia_ms} ms |",
             "",
             "## Tasas",
@@ -193,10 +196,32 @@ def _avisos(corrida: Corrida, cobertura: Cobertura, emparejamiento: Emparejamien
             f"cobertura de {_pct(cobertura.fraccion)}: las tasas se calculan sobre poco tiempo "
             "confiable, así que mueven poco y significan menos"
         )
-    if emparejamiento.duplicados:
+    if cobertura.fraccion < 0.8 <= cobertura.fraccion_laxa:
         avisos.append(
-            f"{len(emparejamiento.duplicados)} eventos cayeron dentro de un episodio ya "
-            "emparejado: no son falsas alarmas, son histéresis que el conductor sí escucha"
+            f"la cobertura laxa es {_pct(cobertura.fraccion_laxa)} contra "
+            f"{_pct(cobertura.fraccion)} de la estricta: el detector estaba viendo casi todo el "
+            "clip pero desconfiando de lo que veía (poca luz o poca confianza), que es un clip "
+            "difícil y no una cámara tapada"
+        )
+    if anotacion.denominador is Denominador.CLIP_COMPLETO:
+        avisos.append(
+            "la anotación no dice cuánto tiempo el vehículo estuvo en movimiento, así que el "
+            "denominador es el clip completo: las tasas incluyen el tiempo detenido y salen más "
+            "bajas de lo que serían por hora conducida (ADR 016)"
+        )
+    if corrida.tolerancia_ms == TOLERANCIA_MS:
+        avisos.append(
+            f"la tolerancia de emparejamiento es la de por omisión (±{TOLERANCIA_MS} ms), que el "
+            "ADR 019 eligió por orden de magnitud y no está medida: el número correcto sale de la "
+            "dispersión entre dos etiquetadores (`acuerdo.comparar_anotaciones`), y hasta tenerlo "
+            "la tasa de detección y la de falsas alarmas dependen de una constante elegida a ojo"
+        )
+    if emparejamiento.duplicados:
+        cuantos = len(emparejamiento.duplicados)
+        avisos.append(
+            f"{cuantos} evento{'s' if cuantos > 1 else ''} "
+            f"{'cayeron' if cuantos > 1 else 'cayó'} dentro de un episodio ya emparejado: eso "
+            "no es falsa alarma, es histéresis que el conductor sí escucha"
         )
     if len(anotacion.etiquetadores) < 2:
         avisos.append(

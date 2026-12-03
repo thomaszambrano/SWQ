@@ -39,3 +39,51 @@ def test_el_gitignore_sigue_excluyendo_los_secretos() -> None:
     }
     faltan = [patron for patron in EXCLUSIONES if patron not in lineas]
     assert not faltan, f"el .gitignore dejó de excluir: {faltan}"
+
+
+# ---------------------------------------------------------- los nombres de las pruebas
+
+CARPETAS_DE_PRUEBAS = tuple(
+    carpeta
+    for carpeta in (RAIZ / "tests", *(RAIZ / p / "tests" for p in PAQUETES))
+    if carpeta.is_dir()
+)
+
+
+def _modulos_de_prueba() -> list[Path]:
+    return [
+        archivo
+        for carpeta in CARPETAS_DE_PRUEBAS
+        for archivo in sorted(carpeta.glob("*.py"))
+        if archivo.name != "conftest.py"
+    ]
+
+
+def test_ningun_modulo_de_prueba_se_llama_igual_que_otro() -> None:
+    """Dos `test_x.py` en dos carpetas `tests/` sin `__init__.py` se tapan entre sí.
+
+    pytest importa cada prueba por su nombre de módulo, así que `detector/tests/test_x.py` y
+    `contracts/tests/test_x.py` compiten por el nombre `test_x`: la segunda se cae con un
+    error de importación, o —peor, según el orden— una de las dos simplemente no corre y la
+    suite sigue en verde. Las carpetas no llevan `__init__.py` a propósito (hacerlas paquetes
+    obliga a nombrarlas distinto o a ponerles raíz), así que la regla se comprueba acá.
+    """
+    por_nombre: dict[str, list[str]] = {}
+    for archivo in _modulos_de_prueba():
+        por_nombre.setdefault(archivo.stem, []).append(str(archivo.relative_to(RAIZ)))
+    repetidos = {nombre: rutas for nombre, rutas in por_nombre.items() if len(rutas) > 1}
+    assert not repetidos, f"módulos de prueba con el mismo nombre: {repetidos}"
+
+
+def test_las_carpetas_de_pruebas_no_son_paquetes() -> None:
+    """Si una se vuelve paquete, `conftest` deja de ser el módulo hermano y los imports mienten.
+
+    Es el otro lado de la regla de arriba, y la razón por la que `pyproject.toml` declara
+    `conftest` como carpeta local para ruff.
+    """
+    paquetes = [
+        str(carpeta.relative_to(RAIZ))
+        for carpeta in CARPETAS_DE_PRUEBAS
+        if (carpeta / "__init__.py").is_file()
+    ]
+    assert not paquetes, f"carpetas de pruebas convertidas en paquete: {paquetes}"

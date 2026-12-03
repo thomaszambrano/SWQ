@@ -299,6 +299,31 @@ def test_el_tiempo_de_baja_confianza_no_cuenta_como_monitoreado(fabrica: Fabrica
     assert cobertura.fraccion == pytest.approx(1 / 6)
 
 
+def test_la_cobertura_laxa_cuenta_lo_que_la_estricta_descarta_por_dudoso(
+    fabrica: Fabrica,
+) -> None:
+    """Dudar no es lo mismo que no ver, y el reporte lleva las dos cifras.
+
+    Las tasas se siguen dividiendo por el tiempo **estricto**: la laxa está para distinguir
+    un clip difícil de un monitoreo que no estaba funcionando, no para mejorar un número.
+    """
+    cobertura = _cobertura(
+        fabrica.cambio(20_000, MonitoringState.ACTIVE, MonitoringState.LOW_CONFIDENCE, 20_000)
+    )
+    assert cobertura.ms_confiables == 20_000
+    assert cobertura.ms_laxos == DURACION
+    assert cobertura.fraccion_laxa == pytest.approx(1.0)
+
+
+def test_sin_rostro_no_entra_ni_en_la_cobertura_laxa(fabrica: Fabrica) -> None:
+    """El límite de la laxitud: si no hay cara, no hay nada que medir con ningún criterio."""
+    cobertura = _cobertura(
+        fabrica.cambio(20_000, MonitoringState.ACTIVE, MonitoringState.NO_FACE, 20_000)
+    )
+    assert cobertura.ms_laxos == 20_000
+    assert cobertura.fraccion_laxa == pytest.approx(1 / 6)
+
+
 def test_una_transicion_que_viene_de_otro_estado_delata_una_transicion_perdida(
     fabrica: Fabrica,
 ) -> None:

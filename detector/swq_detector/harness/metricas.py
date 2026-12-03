@@ -50,6 +50,20 @@ ESTADOS_CONFIABLES: frozenset[MonitoringState] = frozenset({MonitoringState.ACTI
 es cómo una flota con la cámara sucia termina mostrando mejores números que una limpia.
 """
 
+ESTADOS_LAXOS: frozenset[MonitoringState] = ESTADOS_CONFIABLES | frozenset(
+    {MonitoringState.LOW_CONFIDENCE, MonitoringState.LOW_LIGHT}
+)
+"""El criterio permisivo, que se reporta **al lado** del estricto y nunca en su lugar.
+
+Elegir `active` y nada más es lo correcto, pero tiene un costo que no se ve en el número: de
+noche, o con gafas, el equipo va a pasar mucho tiempo en `low_confidence` y `low_light`, y
+una cobertura estricta del 40% no distingue entre "la cámara estaba tapada" y "era de noche
+y el detector dudaba". Las dos fracciones juntas sí lo distinguen: si la estricta es baja y
+la laxa alta, el clip es difícil; si las dos son bajas, el monitoreo no estaba funcionando.
+
+Las tasas se siguen dividiendo por el tiempo **estricto**. Esto es para leer, no para dividir.
+"""
+
 ESTADOS_SIN_ROSTRO: frozenset[MonitoringState] = frozenset(
     {MonitoringState.NO_FACE, MonitoringState.FACE_PARTIAL}
 )
@@ -133,8 +147,17 @@ class Cobertura(Modelo):
         return sum(ms for estado, ms in self.ms_por_estado.items() if estado in ESTADOS_CONFIABLES)
 
     @property
+    def ms_laxos(self) -> int:
+        """Confiables más los estados donde el detector seguía viendo, pero dudaba."""
+        return sum(ms for estado, ms in self.ms_por_estado.items() if estado in ESTADOS_LAXOS)
+
+    @property
     def fraccion(self) -> float:
         return self.ms_confiables / self.duracion_ms
+
+    @property
+    def fraccion_laxa(self) -> float:
+        return self.ms_laxos / self.duracion_ms
 
     @model_validator(mode="after")
     def _el_tiempo_cuadra(self) -> Self:
@@ -251,7 +274,7 @@ def emparejar(
     )
 
 
-def _percentil(valores: list[int], p: float) -> int:
+def percentil(valores: list[int], p: float) -> int:
     """Rango más cercano, sin interpolación. `p` en (0, 1]."""
     ordenados = sorted(valores)
     indice = max(1, ceil(p * len(ordenados))) - 1
@@ -266,8 +289,8 @@ def latencias(emparejamiento: Emparejamiento) -> Latencias:
         detectados=len(medidas),
         perdidos=len(emparejamiento.perdidos),
         min_ms=min(medidas),
-        p50_ms=_percentil(medidas, 0.5),
-        p95_ms=_percentil(medidas, 0.95),
+        p50_ms=percentil(medidas, 0.5),
+        p95_ms=percentil(medidas, 0.95),
         max_ms=max(medidas),
     )
 

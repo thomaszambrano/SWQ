@@ -30,3 +30,18 @@ cobertura no se puede comparar con una de 95%, y el producto tiene que decirlo e
 compare dos números que no son comparables. Esto obliga a que cámara obstruida y ausencia de rostro sean
 eventos de primera clase y no estados silenciosos (ADR 013), y a que el equipo distinga "no vi nada" de "no
 estaba viendo", que es la distinción que el sistema anterior no hacía.
+
+## Addendum del 3 de diciembre de 2026: dos coberturas, no una
+
+Al construir el arnés (ADR 008) apareció un caso que la decisión de arriba no distingue. La cobertura
+estricta cuenta sólo el tiempo en estado `active`, y eso deja fuera dos cosas muy distintas: la cámara
+tapada, donde el detector no ve nada, y el clip nocturno con poca luz o poca confianza, donde el detector sí
+ve y desconfía de lo que ve. Las dos salen con la misma cobertura baja, y la pregunta que siguen —hay que
+mejorar el detector o limpiar el vidrio— no se puede responder con ese número.
+
+El arnés reporta ahora **dos** coberturas: la estricta (`active`) y una laxa que suma `low_light` y
+`low_confidence`. Las tasas se siguen dividiendo por el tiempo **estricto**, sin excepción: la laxa es
+diagnóstico, no denominador. Si la estricta es baja y la laxa alta, el clip es difícil; si las dos son
+bajas, el monitoreo no estaba funcionando. Admitir la laxa como denominador reabriría exactamente la trampa
+que cerró la decisión original, así que la separación entre "se reporta" y "divide" es la parte que no se
+puede relajar.

@@ -9,12 +9,35 @@ lista de eventos del contrato, así que corren en CI desde hoy, sin cámara y si
 
     corrida = Corrida(anotacion=..., eventos=..., inicio_del_clip=..., procedencia=...)
     print(evaluar(corrida).a_markdown())
+
+Lo mismo sin escribir Python, sobre una carpeta con las tres piezas que describe `archivos`:
+
+    python -m swq_detector.harness evaluar corridas/nocturno-01
 """
 
+from .acuerdo import (
+    PARES_MINIMOS,
+    SOLAPE_MINIMO,
+    Acuerdo,
+    Par,
+    comparar_anotaciones,
+    iou,
+)
+from .archivos import (
+    ANOTACION,
+    EVENTOS,
+    MANIFIESTO,
+    CorridaInvalida,
+    cargar_anotacion,
+    cargar_corrida,
+    cargar_eventos,
+    guardar_corrida,
+)
 from .corrida import Corrida, Procedencia
 from .metricas import (
     DESFASE_TOLERADO_MS,
     ESTADOS_CONFIABLES,
+    ESTADOS_LAXOS,
     ESTADOS_SIN_ROSTRO,
     TOLERANCIA_MS,
     Cobertura,
@@ -28,6 +51,7 @@ from .metricas import (
     emparejar,
     latencias,
     offset_ms,
+    percentil,
     perdidas_de_rostro,
     por_hora,
     reconstruir_cobertura,
@@ -46,16 +70,24 @@ from .referencia import (
 from .reporte import Reporte, Tasa, evaluar
 
 __all__ = [
+    "ANOTACION",
     "DESFASE_TOLERADO_MS",
     "DURACION_MINIMA_MS",
     "ESTADOS_CONFIABLES",
+    "ESTADOS_LAXOS",
     "ESTADOS_SIN_ROSTRO",
+    "EVENTOS",
     "KIND_ESPERADO",
+    "MANIFIESTO",
+    "PARES_MINIMOS",
+    "SOLAPE_MINIMO",
     "TOLERANCIA_MS",
+    "Acuerdo",
     "Anotacion",
     "Cobertura",
     "ComparacionPerclos",
     "Corrida",
+    "CorridaInvalida",
     "Denominador",
     "Deteccion",
     "Emparejamiento",
@@ -63,17 +95,25 @@ __all__ = [
     "EpisodioDetectado",
     "Latencias",
     "Modelo",
+    "Par",
     "Procedencia",
     "Reporte",
     "Tasa",
     "TipoEpisodio",
     "VentanaPerclos",
+    "cargar_anotacion",
+    "cargar_corrida",
+    "cargar_eventos",
+    "comparar_anotaciones",
     "comparar_perclos",
     "detecciones",
     "emparejar",
     "evaluar",
+    "guardar_corrida",
+    "iou",
     "latencias",
     "offset_ms",
+    "percentil",
     "perdidas_de_rostro",
     "por_hora",
     "reconstruir_cobertura",

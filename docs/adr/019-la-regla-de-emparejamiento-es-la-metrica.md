@@ -80,8 +80,11 @@ tolerancia va en el reporte y en el JSON, no sólo en el código.
 Queda una decisión abierta que este ADR no cierra: **cuál es la tolerancia correcta.** 1.500 ms es un valor
 elegido por el orden de magnitud del error de etiquetado humano, no medido. Cuando haya clips doblemente
 etiquetados (etapa 1, punto 5 del plan) se va a poder medir la dispersión entre etiquetadores y fijar la
-tolerancia en ese número, que es el único argumento honesto para elegirla. Hasta entonces, el reporte dice
-cuál se usó.
+tolerancia en ese número, que es el único argumento honesto para elegirla. La cuenta ya está escrita
+—`harness/acuerdo.py`, `comparar_anotaciones(...).tolerancia_sugerida_ms`, el p95 del desfase de inicio
+entre dos etiquetados del mismo clip— y se niega a dar un número con menos de cinco pares. Hasta que haya
+clips para alimentarla, el reporte dice cuál tolerancia se usó y **avisa** cuando es la de por omisión, para
+que nadie lea la tasa de detección sin saber que cuelga de una constante elegida a ojo.
 
 Este ADR sólo describe el emparejamiento. Que una tasa no viaje sin su cobertura es el ADR 016, y que
 ningún número de simulador cuente como resultado de detección es el ADR 012; las tres reglas viven en el
