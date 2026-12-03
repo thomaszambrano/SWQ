@@ -1,0 +1,24 @@
+{
+  "motivo": "drowsiness_detected con level=alert es una contradicción: un conductor despierto no es una detección de somnolencia. Permitirlo llenaría el histórico de no-eventos.",
+  "evento": {
+    "schema_version": "1.0",
+    "event_id": "0193f0a1-2c00-7000-8000-000000000106",
+    "device_id": "dev_0123456789abcdef",
+    "seq": 1,
+    "occurred_at": "2026-12-03T14:22:31.482Z",
+    "uptime_ms": 5421000,
+    "detector_version": "0.1.0",
+    "thresholds_version": "0.1.0",
+    "family": "drowsiness",
+    "severity": "info",
+    "payload": {
+      "kind": "drowsiness_detected",
+      "level": "alert",
+      "contributing_signals": [
+        "perclos"
+      ],
+      "confidence": 0.4,
+      "monitoring_quality": "good"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "motivo": "El payload trae drowsiness_score, que no está en el contrato. Un campo que el contrato no conoce es un error de versión que hay que ver, no un dato que se traga en silencio. La tolerancia vive un nivel arriba, con los tipos desconocidos.",
+  "evento": {
+    "schema_version": "1.0",
+    "event_id": "0193f0a1-2c00-7000-8000-00000000010d",
+    "device_id": "dev_0123456789abcdef",
+    "seq": 1,
+    "occurred_at": "2026-12-03T14:22:31.482Z",
+    "uptime_ms": 5421000,
+    "detector_version": "0.1.0",
+    "thresholds_version": "0.1.0",
+    "family": "drowsiness",
+    "severity": "warning",
+    "payload": {
+      "kind": "prolonged_eye_closure",
+      "closure_ms": 1240,
+      "eye": "both",
+      "confidence": 0.91,
+      "monitoring_quality": "good",
+      "drowsiness_score": 73
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "motivo": "Un equipo con firmware más nuevo que el servidor emite un tipo que el contrato v1 no conoce. El contrato estricto lo rechaza, y el servidor TIENE que guardarlo crudo e íntegro: la evidencia de un siniestro no se puede perder por una diferencia de versión.",
+  "evento": {
+    "schema_version": "1.0",
+    "event_id": "0193f0a1-2c00-7000-8000-000000000201",
+    "device_id": "dev_0123456789abcdef",
+    "seq": 1,
+    "occurred_at": "2026-12-03T14:22:31.482Z",
+    "uptime_ms": 5421000,
+    "detector_version": "0.1.0",
+    "thresholds_version": "0.1.0",
+    "family": "drowsiness",
+    "severity": "critical",
+    "shift_id": "0193f0a1-2c00-7000-8000-00000000f001",
+    "payload": {
+      "kind": "head_pose_extreme",
+      "pitch_deg": -42.5,
+      "yaw_deg": 8.1,
+      "duration_ms": 3200,
+      "confidence": 0.79,
+      "monitoring_quality": "good"
+    }
+  }
+}

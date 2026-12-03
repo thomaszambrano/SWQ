@@ -1,0 +1,1107 @@
+{
+  "$defs": {
+    "AcknowledgeMethod": {
+      "enum": [
+        "button",
+        "voice",
+        "touch"
+      ],
+      "title": "AcknowledgeMethod",
+      "type": "string"
+    },
+    "AlertAcknowledged": {
+      "additionalProperties": false,
+      "description": "El conductor respondió. Reemplaza al ambiguo `driver_confirmed`, que no distinguía\nentre \"confirmó que recibió\" y \"confirmó que estaba dormido\".",
+      "properties": {
+        "alert_id": {
+          "format": "uuid",
+          "title": "Alert Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "alert_acknowledged",
+          "default": "alert_acknowledged",
+          "title": "Kind",
+          "type": "string"
+        },
+        "latency_ms": {
+          "minimum": 0,
+          "title": "Latency Ms",
+          "type": "integer"
+        },
+        "method": {
+          "$ref": "#/$defs/AcknowledgeMethod"
+        }
+      },
+      "required": [
+        "alert_id",
+        "method",
+        "latency_ms"
+      ],
+      "title": "AlertAcknowledged",
+      "type": "object"
+    },
+    "AlertChannel": {
+      "enum": [
+        "audio",
+        "visual",
+        "haptic"
+      ],
+      "title": "AlertChannel",
+      "type": "string"
+    },
+    "AlertDeliveryFailed": {
+      "additionalProperties": false,
+      "description": "La alerta no se pudo entregar. Sin este evento, un parlante en silencio convierte\nel producto en una pantalla decorativa y nadie se enteraría.",
+      "properties": {
+        "alert_id": {
+          "format": "uuid",
+          "title": "Alert Id",
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/AlertChannel"
+        },
+        "kind": {
+          "const": "alert_delivery_failed",
+          "default": "alert_delivery_failed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/DeliveryFailureReason"
+        }
+      },
+      "required": [
+        "alert_id",
+        "channel",
+        "reason"
+      ],
+      "title": "AlertDeliveryFailed",
+      "type": "object"
+    },
+    "AlertEscalated": {
+      "additionalProperties": false,
+      "properties": {
+        "alert_id": {
+          "format": "uuid",
+          "title": "Alert Id",
+          "type": "string"
+        },
+        "from_level": {
+          "$ref": "#/$defs/AlertLevel"
+        },
+        "kind": {
+          "const": "alert_escalated",
+          "default": "alert_escalated",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/EscalationReason"
+        },
+        "to_level": {
+          "$ref": "#/$defs/AlertLevel"
+        }
+      },
+      "required": [
+        "alert_id",
+        "from_level",
+        "to_level",
+        "reason"
+      ],
+      "title": "AlertEscalated",
+      "type": "object"
+    },
+    "AlertLevel": {
+      "enum": [
+        "soft",
+        "hard"
+      ],
+      "title": "AlertLevel",
+      "type": "string"
+    },
+    "AlertRaised": {
+      "additionalProperties": false,
+      "description": "Lo que el equipo decidió hacer, separado de lo que el detector vio.\n\nLa separación parece redundante y no lo es: permite cambiar la política de alertas sin\ninvalidar el histórico, y responder \"de cada diez detecciones, ¿cuántas pitaron, y\ncuántas de esas tuvieron respuesta?\". En el sistema anterior estaban fundidas.",
+      "properties": {
+        "alert_id": {
+          "format": "uuid",
+          "title": "Alert Id",
+          "type": "string"
+        },
+        "channels": {
+          "items": {
+            "$ref": "#/$defs/AlertChannel"
+          },
+          "minItems": 1,
+          "title": "Channels",
+          "type": "array"
+        },
+        "kind": {
+          "const": "alert_raised",
+          "default": "alert_raised",
+          "title": "Kind",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/AlertLevel"
+        },
+        "trigger_event_id": {
+          "format": "uuid",
+          "title": "Trigger Event Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alert_id",
+        "trigger_event_id",
+        "level",
+        "channels"
+      ],
+      "title": "AlertRaised",
+      "type": "object"
+    },
+    "AlertTimeout": {
+      "additionalProperties": false,
+      "description": "El conductor no respondió. Que no responda es una señal, no una ausencia de dato:\nes justo el caso que más importa escalar.",
+      "properties": {
+        "alert_id": {
+          "format": "uuid",
+          "title": "Alert Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "alert_timeout",
+          "default": "alert_timeout",
+          "title": "Kind",
+          "type": "string"
+        },
+        "waited_ms": {
+          "minimum": 0,
+          "title": "Waited Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "alert_id",
+        "waited_ms"
+      ],
+      "title": "AlertTimeout",
+      "type": "object"
+    },
+    "ContributingSignal": {
+      "description": "Qué señales llevaron a la inferencia. Sin esto, el nivel no es auditable.",
+      "enum": [
+        "perclos",
+        "blink_duration",
+        "eye_closure",
+        "yawn_rate",
+        "head_nod",
+        "gaze_dispersion"
+      ],
+      "title": "ContributingSignal",
+      "type": "string"
+    },
+    "DeliveryFailureReason": {
+      "description": "Que la alerta no se pueda entregar es un hecho que hay que registrar.\n\nUn parlante en silencio convierte el producto en una pantalla decorativa, y sin este\nevento no hay manera de saber que pasó.",
+      "enum": [
+        "muted",
+        "volume_zero",
+        "hardware_fault",
+        "channel_unavailable"
+      ],
+      "title": "DeliveryFailureReason",
+      "type": "string"
+    },
+    "DeviceFault": {
+      "enum": [
+        "camera",
+        "storage_full",
+        "thermal",
+        "power",
+        "model_load",
+        "imu"
+      ],
+      "title": "DeviceFault",
+      "type": "string"
+    },
+    "DeviceFaultReported": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "maxLength": 200,
+          "title": "Detail",
+          "type": "string"
+        },
+        "fault": {
+          "$ref": "#/$defs/DeviceFault"
+        },
+        "kind": {
+          "const": "device_fault",
+          "default": "device_fault",
+          "title": "Kind",
+          "type": "string"
+        },
+        "recoverable": {
+          "title": "Recoverable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "fault",
+        "detail",
+        "recoverable"
+      ],
+      "title": "DeviceFaultReported",
+      "type": "object"
+    },
+    "DrowsinessDetected": {
+      "additionalProperties": false,
+      "description": "Inferido: el modelo temporal concluyó un nivel de somnolencia.\n\nEs el único evento de la familia que es una conclusión y no una medición, y por eso\nes el único que lleva `contributing_signals`: un nivel sin las señales que lo\nprodujeron no es auditable, y ahí es donde el sistema anterior se volvió opaco.",
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "contributing_signals": {
+          "items": {
+            "$ref": "#/$defs/ContributingSignal"
+          },
+          "minItems": 1,
+          "title": "Contributing Signals",
+          "type": "array"
+        },
+        "kind": {
+          "const": "drowsiness_detected",
+          "default": "drowsiness_detected",
+          "title": "Kind",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/DrowsinessLevel"
+        },
+        "monitoring_quality": {
+          "$ref": "#/$defs/MonitoringQuality"
+        },
+        "odometer_km": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Odometer Km"
+        },
+        "speed_kmh": {
+          "anyOf": [
+            {
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed Kmh"
+        }
+      },
+      "required": [
+        "confidence",
+        "monitoring_quality",
+        "level",
+        "contributing_signals"
+      ],
+      "title": "DrowsinessDetected",
+      "type": "object"
+    },
+    "DrowsinessLevel": {
+      "description": "Bandas equivalentes a la escala KSS, que es el objetivo de calibración.\n\nLa regulación europea de somnolencia define el aviso obligatorio en KSS >= 8, que\ncorresponde a SEVERE. No se usa el número de KSS directamente porque KSS es una\nautoevaluación de catorce puntos y el detector no mide eso: mide una banda.",
+      "enum": [
+        "alert",
+        "mild",
+        "moderate",
+        "severe"
+      ],
+      "title": "DrowsinessLevel",
+      "type": "string"
+    },
+    "EscalationReason": {
+      "enum": [
+        "no_acknowledgement",
+        "condition_persisted",
+        "condition_worsened"
+      ],
+      "title": "EscalationReason",
+      "type": "string"
+    },
+    "Eye": {
+      "enum": [
+        "both",
+        "left",
+        "right"
+      ],
+      "title": "Eye",
+      "type": "string"
+    },
+    "Family": {
+      "description": "La familia viaja en el sobre además del tipo.\n\nParece redundante y no lo es: un servidor que no conoce un tipo nuevo puede igual\nclasificarlo y contarlo por familia, en vez de guardarlo como un blob opaco. Los\nequipos se actualizan más rápido que el servidor.",
+      "enum": [
+        "drowsiness",
+        "distraction",
+        "observability",
+        "interaction",
+        "operation",
+        "health"
+      ],
+      "title": "Family",
+      "type": "string"
+    },
+    "GazeDirection": {
+      "enum": [
+        "left",
+        "right",
+        "up",
+        "down",
+        "unknown"
+      ],
+      "title": "GazeDirection",
+      "type": "string"
+    },
+    "GazeOffRoad": {
+      "additionalProperties": false,
+      "description": "Observado: la mirada salió de la vía durante tanto tiempo.",
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "direction": {
+          "$ref": "#/$defs/GazeDirection"
+        },
+        "duration_ms": {
+          "maximum": 60000,
+          "minimum": 200,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "gaze_off_road",
+          "default": "gaze_off_road",
+          "title": "Kind",
+          "type": "string"
+        },
+        "monitoring_quality": {
+          "$ref": "#/$defs/MonitoringQuality"
+        },
+        "odometer_km": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Odometer Km"
+        },
+        "speed_kmh": {
+          "anyOf": [
+            {
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed Kmh"
+        }
+      },
+      "required": [
+        "confidence",
+        "monitoring_quality",
+        "duration_ms",
+        "direction"
+      ],
+      "title": "GazeOffRoad",
+      "type": "object"
+    },
+    "Heartbeat": {
+      "additionalProperties": false,
+      "description": "El latido lleva `pending_events` a propósito.\n\nEs cómo el servidor sabe que un equipo tiene cola sin entregar, sin esperar a que la\nentregue. `monitoring_state` viaja también acá para poder reconstruir el estado sin\ndepender de haber recibido todas las transiciones.",
+      "properties": {
+        "battery_pct": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Battery Pct"
+        },
+        "kind": {
+          "const": "heartbeat",
+          "default": "heartbeat",
+          "title": "Kind",
+          "type": "string"
+        },
+        "monitoring_state": {
+          "$ref": "#/$defs/MonitoringState"
+        },
+        "pending_events": {
+          "minimum": 0,
+          "title": "Pending Events",
+          "type": "integer"
+        },
+        "storage_free_mb": {
+          "minimum": 0,
+          "title": "Storage Free Mb",
+          "type": "integer"
+        },
+        "uptime_s": {
+          "minimum": 0,
+          "title": "Uptime S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uptime_s",
+        "storage_free_mb",
+        "pending_events",
+        "monitoring_state"
+      ],
+      "title": "Heartbeat",
+      "type": "object"
+    },
+    "IdentificationMethod": {
+      "description": "Cómo se identificó el conductor al iniciar turno.\n\nNo hay reconocimiento facial: eso metería el MVP de lleno en dato biométrico sensible\nbajo la Ley 1581, para resolver un problema que una tarjeta resuelve.",
+      "enum": [
+        "pin",
+        "nfc_card",
+        "qr",
+        "console_override"
+      ],
+      "title": "IdentificationMethod",
+      "type": "string"
+    },
+    "MonitoringChangeReason": {
+      "enum": [
+        "driver_absent",
+        "head_turned",
+        "lens_occluded",
+        "insufficient_light",
+        "sunglasses",
+        "model_confidence_low",
+        "camera_error",
+        "recovered"
+      ],
+      "title": "MonitoringChangeReason",
+      "type": "string"
+    },
+    "MonitoringQuality": {
+      "description": "Clasificación, no un número.\n\n`confidence` es una salida del modelo y es un flotante. Esto es una clasificación\nderivada, y un enumerado evita la precisión falsa de un 0,73 que nadie sabe leer.",
+      "enum": [
+        "good",
+        "degraded",
+        "poor"
+      ],
+      "title": "MonitoringQuality",
+      "type": "string"
+    },
+    "MonitoringState": {
+      "description": "Estado de la máquina de monitoreo.\n\nExiste porque ausencia de detecciones no es ausencia de somnolencia. El sistema\nanterior se quedaba callado cuando la cara salía del cuadro, y el silencio era\nindistinguible de \"todo bien\".",
+      "enum": [
+        "active",
+        "no_face",
+        "face_partial",
+        "camera_blocked",
+        "low_light",
+        "low_confidence",
+        "camera_disconnected"
+      ],
+      "title": "MonitoringState",
+      "type": "string"
+    },
+    "MonitoringStateChanged": {
+      "additionalProperties": false,
+      "description": "Una transición de la máquina de monitoreo. Un solo tipo, no seis.\n\nReemplaza a `no_face`, `camera_blocked`, `low_confidence`, `camera_disconnected` y a\nlos dos eventos de recuperación. Es estrictamente más informativo, porque lleva la\ntransición y no sólo el estado, y permite calcular los **kilómetros no monitoreados**\nreproduciendo las transiciones — que es el denominador de la métrica principal.",
+      "properties": {
+        "from_state": {
+          "$ref": "#/$defs/MonitoringState"
+        },
+        "kind": {
+          "const": "monitoring_state_changed",
+          "default": "monitoring_state_changed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "previous_state_duration_ms": {
+          "minimum": 0,
+          "title": "Previous State Duration Ms",
+          "type": "integer"
+        },
+        "reason": {
+          "$ref": "#/$defs/MonitoringChangeReason"
+        },
+        "to_state": {
+          "$ref": "#/$defs/MonitoringState"
+        }
+      },
+      "required": [
+        "from_state",
+        "to_state",
+        "reason",
+        "previous_state_duration_ms"
+      ],
+      "title": "MonitoringStateChanged",
+      "type": "object"
+    },
+    "OdometerSample": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "odometer_sample",
+          "default": "odometer_sample",
+          "title": "Kind",
+          "type": "string"
+        },
+        "odometer_km": {
+          "minimum": 0.0,
+          "title": "Odometer Km",
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/OdometerSource"
+        }
+      },
+      "required": [
+        "odometer_km",
+        "source"
+      ],
+      "title": "OdometerSample",
+      "type": "object"
+    },
+    "OdometerSource": {
+      "enum": [
+        "gps",
+        "obd",
+        "manual"
+      ],
+      "title": "OdometerSource",
+      "type": "string"
+    },
+    "PerclosHigh": {
+      "additionalProperties": false,
+      "description": "Observado: la proporción de tiempo con el ojo cerrado pasó el umbral.\n\n`window_s` y `threshold` viajan con el evento porque sin ellos el número no significa\nnada: un PERCLOS de 0,25 en 30 segundos y uno en 300 son hechos distintos.",
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "kind": {
+          "const": "perclos_high",
+          "default": "perclos_high",
+          "title": "Kind",
+          "type": "string"
+        },
+        "monitoring_quality": {
+          "$ref": "#/$defs/MonitoringQuality"
+        },
+        "odometer_km": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Odometer Km"
+        },
+        "perclos": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Perclos",
+          "type": "number"
+        },
+        "speed_kmh": {
+          "anyOf": [
+            {
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed Kmh"
+        },
+        "threshold": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "window_s": {
+          "maximum": 300,
+          "minimum": 10,
+          "title": "Window S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "confidence",
+        "monitoring_quality",
+        "perclos",
+        "window_s",
+        "threshold"
+      ],
+      "title": "PerclosHigh",
+      "type": "object"
+    },
+    "ProlongedEyeClosure": {
+      "additionalProperties": false,
+      "description": "Observado: el párpado estuvo cerrado tanto tiempo.\n\nEl límite inferior son 300 ms porque un parpadeo normal dura entre 100 y 150 ms. El\nrango que importa para microsueño empieza en 800 ms, no en los 3 o 4 segundos que\nusaba el sistema anterior: a los 3 segundos a 80 km/h el camión ya recorrió 66 metros.",
+      "properties": {
+        "closure_ms": {
+          "maximum": 60000,
+          "minimum": 300,
+          "title": "Closure Ms",
+          "type": "integer"
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "eye": {
+          "$ref": "#/$defs/Eye",
+          "default": "both"
+        },
+        "kind": {
+          "const": "prolonged_eye_closure",
+          "default": "prolonged_eye_closure",
+          "title": "Kind",
+          "type": "string"
+        },
+        "monitoring_quality": {
+          "$ref": "#/$defs/MonitoringQuality"
+        },
+        "odometer_km": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Odometer Km"
+        },
+        "speed_kmh": {
+          "anyOf": [
+            {
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed Kmh"
+        }
+      },
+      "required": [
+        "confidence",
+        "monitoring_quality",
+        "closure_ms"
+      ],
+      "title": "ProlongedEyeClosure",
+      "type": "object"
+    },
+    "Severity": {
+      "description": "Transversal, no un tipo de evento por nivel.\n\nEs independiente de `confidence` y de `monitoring_quality`: un evento puede ser\npotencialmente crítico con confianza mediana y monitoreo degradado, y las tres cosas\nhay que poder leerlas por separado.",
+      "enum": [
+        "info",
+        "warning",
+        "critical"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "ShiftEnd": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_s": {
+          "minimum": 0,
+          "title": "Duration S",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "shift_end",
+          "default": "shift_end",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/ShiftEndReason"
+        }
+      },
+      "required": [
+        "reason",
+        "duration_s"
+      ],
+      "title": "ShiftEnd",
+      "type": "object"
+    },
+    "ShiftEndReason": {
+      "enum": [
+        "driver_action",
+        "timeout",
+        "device_shutdown",
+        "console_override"
+      ],
+      "title": "ShiftEndReason",
+      "type": "string"
+    },
+    "ShiftStart": {
+      "additionalProperties": false,
+      "description": "El único evento donde se afirma una identidad.\n\n`driver_ref` es la referencia que el conductor digitó o escaneó — un código de\nempleado, no un nombre. El servidor la resuelve contra su tabla al ingerir. Así el\ndato personal vive en una tabla en vez de en millones de filas.",
+      "properties": {
+        "driver_ref": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Driver Ref",
+          "type": "string"
+        },
+        "kind": {
+          "const": "shift_start",
+          "default": "shift_start",
+          "title": "Kind",
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/$defs/IdentificationMethod"
+        }
+      },
+      "required": [
+        "driver_ref",
+        "method"
+      ],
+      "title": "ShiftStart",
+      "type": "object"
+    },
+    "TripEnd": {
+      "additionalProperties": false,
+      "description": "`monitored_distance_km` es el denominador de la métrica principal.\n\nVa en el contrato desde v1 y no se calcula después, porque es lo que evita el\nincentivo perverso: normalizar los incidentes sobre el kilometraje total premiaría al\nvehículo con la cámara tapada.",
+      "properties": {
+        "distance_km": {
+          "minimum": 0.0,
+          "title": "Distance Km",
+          "type": "number"
+        },
+        "duration_s": {
+          "minimum": 0,
+          "title": "Duration S",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "trip_end",
+          "default": "trip_end",
+          "title": "Kind",
+          "type": "string"
+        },
+        "monitored_distance_km": {
+          "minimum": 0.0,
+          "title": "Monitored Distance Km",
+          "type": "number"
+        },
+        "odometer_km": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Odometer Km"
+        }
+      },
+      "required": [
+        "distance_km",
+        "monitored_distance_km",
+        "duration_s"
+      ],
+      "title": "TripEnd",
+      "type": "object"
+    },
+    "TripStart": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "trip_start",
+          "default": "trip_start",
+          "title": "Kind",
+          "type": "string"
+        },
+        "odometer_km": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Odometer Km"
+        }
+      },
+      "title": "TripStart",
+      "type": "object"
+    }
+  },
+  "$id": "https://swq.co/schema/event/1.0.json",
+  "additionalProperties": false,
+  "description": "Un evento completo: sobre más payload discriminado por `kind`.",
+  "properties": {
+    "clock_skew_ms": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clock Skew Ms"
+    },
+    "detector_version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Detector Version",
+      "type": "string"
+    },
+    "device_id": {
+      "pattern": "^dev_[0-9a-f]{16}$",
+      "title": "Device Id",
+      "type": "string"
+    },
+    "episode_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Episode Id"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "family": {
+      "$ref": "#/$defs/Family"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "payload": {
+      "discriminator": {
+        "mapping": {
+          "alert_acknowledged": "#/$defs/AlertAcknowledged",
+          "alert_delivery_failed": "#/$defs/AlertDeliveryFailed",
+          "alert_escalated": "#/$defs/AlertEscalated",
+          "alert_raised": "#/$defs/AlertRaised",
+          "alert_timeout": "#/$defs/AlertTimeout",
+          "device_fault": "#/$defs/DeviceFaultReported",
+          "drowsiness_detected": "#/$defs/DrowsinessDetected",
+          "gaze_off_road": "#/$defs/GazeOffRoad",
+          "heartbeat": "#/$defs/Heartbeat",
+          "monitoring_state_changed": "#/$defs/MonitoringStateChanged",
+          "odometer_sample": "#/$defs/OdometerSample",
+          "perclos_high": "#/$defs/PerclosHigh",
+          "prolonged_eye_closure": "#/$defs/ProlongedEyeClosure",
+          "shift_end": "#/$defs/ShiftEnd",
+          "shift_start": "#/$defs/ShiftStart",
+          "trip_end": "#/$defs/TripEnd",
+          "trip_start": "#/$defs/TripStart"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ProlongedEyeClosure"
+        },
+        {
+          "$ref": "#/$defs/PerclosHigh"
+        },
+        {
+          "$ref": "#/$defs/DrowsinessDetected"
+        },
+        {
+          "$ref": "#/$defs/GazeOffRoad"
+        },
+        {
+          "$ref": "#/$defs/MonitoringStateChanged"
+        },
+        {
+          "$ref": "#/$defs/AlertRaised"
+        },
+        {
+          "$ref": "#/$defs/AlertEscalated"
+        },
+        {
+          "$ref": "#/$defs/AlertAcknowledged"
+        },
+        {
+          "$ref": "#/$defs/AlertTimeout"
+        },
+        {
+          "$ref": "#/$defs/AlertDeliveryFailed"
+        },
+        {
+          "$ref": "#/$defs/ShiftStart"
+        },
+        {
+          "$ref": "#/$defs/ShiftEnd"
+        },
+        {
+          "$ref": "#/$defs/TripStart"
+        },
+        {
+          "$ref": "#/$defs/TripEnd"
+        },
+        {
+          "$ref": "#/$defs/OdometerSample"
+        },
+        {
+          "$ref": "#/$defs/Heartbeat"
+        },
+        {
+          "$ref": "#/$defs/DeviceFaultReported"
+        }
+      ],
+      "title": "Payload"
+    },
+    "received_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Received At"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "seq": {
+      "minimum": 0,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "severity": {
+      "$ref": "#/$defs/Severity"
+    },
+    "shift_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Shift Id"
+    },
+    "thresholds_version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Thresholds Version",
+      "type": "string"
+    },
+    "trip_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Trip Id"
+    },
+    "uptime_ms": {
+      "minimum": 0,
+      "title": "Uptime Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "event_id",
+    "device_id",
+    "seq",
+    "occurred_at",
+    "uptime_ms",
+    "detector_version",
+    "thresholds_version",
+    "family",
+    "severity",
+    "payload"
+  ],
+  "title": "SwqEvent",
+  "type": "object"
+}

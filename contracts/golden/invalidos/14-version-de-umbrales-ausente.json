@@ -1,0 +1,21 @@
+{
+  "motivo": "Falta thresholds_version. El mismo modelo con umbrales reafinados se comporta distinto; sin esta versión el histórico deja de ser comparable entre semanas.",
+  "evento": {
+    "schema_version": "1.0",
+    "event_id": "0193f0a1-2c00-7000-8000-00000000010e",
+    "device_id": "dev_0123456789abcdef",
+    "seq": 1,
+    "occurred_at": "2026-12-03T14:22:31.482Z",
+    "uptime_ms": 5421000,
+    "detector_version": "0.1.0",
+    "family": "health",
+    "severity": "info",
+    "payload": {
+      "kind": "heartbeat",
+      "uptime_s": 5421,
+      "storage_free_mb": 12480,
+      "pending_events": 0,
+      "monitoring_state": "active"
+    }
+  }
+}

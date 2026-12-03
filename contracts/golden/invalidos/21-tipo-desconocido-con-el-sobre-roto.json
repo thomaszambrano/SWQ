@@ -1,0 +1,19 @@
+{
+  "motivo": "El borde que mantiene honesta la tolerancia a versiones: el tipo es desconocido (se conservaría crudo) PERO al sobre le falta `thresholds_version`. Un evento nuevo se guarda; un evento roto no se guarda por el hecho de ser nuevo. Sin este caso, bastaría inventar un `kind` para que cualquier basura entrara a la base sin validar.",
+  "evento": {
+    "schema_version": "1.0",
+    "event_id": "0193f0a1-2c00-7000-8000-000000000221",
+    "device_id": "dev_0123456789abcdef",
+    "seq": 1,
+    "occurred_at": "2026-12-03T14:22:31.482Z",
+    "uptime_ms": 5421000,
+    "detector_version": "0.1.0",
+    "family": "drowsiness",
+    "severity": "critical",
+    "payload": {
+      "kind": "head_pose_extreme",
+      "pitch_deg": -42.5,
+      "duration_ms": 3200
+    }
+  }
+}

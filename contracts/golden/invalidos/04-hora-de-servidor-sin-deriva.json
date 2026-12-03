@@ -1,0 +1,23 @@
+{
+  "motivo": "received_at viene lleno y clock_skew_ms no. Los dos se calculan juntos en la ingesta; uno sin el otro significa que alguien escribió la hora a mano.",
+  "evento": {
+    "schema_version": "1.0",
+    "event_id": "0193f0a1-2c00-7000-8000-000000000104",
+    "device_id": "dev_0123456789abcdef",
+    "seq": 1,
+    "occurred_at": "2026-12-03T14:22:31.482Z",
+    "uptime_ms": 5421000,
+    "detector_version": "0.1.0",
+    "thresholds_version": "0.1.0",
+    "received_at": "2026-12-03T14:24:02.119Z",
+    "family": "health",
+    "severity": "info",
+    "payload": {
+      "kind": "heartbeat",
+      "uptime_s": 5421,
+      "storage_free_mb": 12480,
+      "pending_events": 0,
+      "monitoring_state": "active"
+    }
+  }
+}

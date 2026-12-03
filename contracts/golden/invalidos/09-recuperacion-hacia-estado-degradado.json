@@ -1,0 +1,22 @@
+{
+  "motivo": "reason=recovered con to_state=low_light. Recuperarse significa volver a monitoreo activo; cualquier otra cosa es una degradación disfrazada de recuperación.",
+  "evento": {
+    "schema_version": "1.0",
+    "event_id": "0193f0a1-2c00-7000-8000-000000000109",
+    "device_id": "dev_0123456789abcdef",
+    "seq": 1,
+    "occurred_at": "2026-12-03T14:22:31.482Z",
+    "uptime_ms": 5421000,
+    "detector_version": "0.1.0",
+    "thresholds_version": "0.1.0",
+    "family": "observability",
+    "severity": "info",
+    "payload": {
+      "kind": "monitoring_state_changed",
+      "from_state": "camera_blocked",
+      "to_state": "low_light",
+      "reason": "recovered",
+      "previous_state_duration_ms": 5000
+    }
+  }
+}

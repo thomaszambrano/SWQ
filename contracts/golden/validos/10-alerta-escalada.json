@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "event_id": "0193f0a1-2c00-7000-8000-00000000000a",
+  "device_id": "dev_0123456789abcdef",
+  "seq": 1,
+  "occurred_at": "2026-12-03T14:22:31.482Z",
+  "uptime_ms": 5421000,
+  "detector_version": "0.1.0",
+  "thresholds_version": "0.1.0",
+  "family": "interaction",
+  "severity": "critical",
+  "shift_id": "0193f0a1-2c00-7000-8000-00000000f001",
+  "episode_id": "0193f0a1-2c00-7000-8000-00000000f201",
+  "payload": {
+    "kind": "alert_escalated",
+    "alert_id": "0193f0a1-2c00-7000-8000-00000000a001",
+    "from_level": "soft",
+    "to_level": "hard",
+    "reason": "no_acknowledgement"
+  }
+}

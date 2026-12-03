@@ -3,7 +3,7 @@ name = "swq-contracts"
 version = "0.0.0"
 description = "Contrato de eventos: fuente unica de verdad"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = ["pydantic>=2.12"]
 
 [build-system]
 requires = ["hatchling"]

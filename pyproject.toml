@@ -37,6 +37,11 @@ target-version = "py313"
 # RUF: reglas propias de ruff.
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
+# Los paquetes del workspace están instalados en el venv, así que sin esto ruff los
+# ordena como dependencias de terceros y un import propio queda mezclado con pydantic.
+[tool.ruff.lint.isort]
+known-first-party = ["swq_contracts", "swq_detector", "swq_platform", "swq_simulator"]
+
 # -----------------------------------------------------------------------------
 # mypy en estricto desde el primer día.
 #
@@ -56,6 +61,12 @@ files = ["contracts", "detector", "platform", "simulator", "scripts", "tests"]
 # -----------------------------------------------------------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests", "contracts", "detector", "platform", "simulator"]
+# Las pruebas importan los paquetes del workspace por ruta, no por la instalación
+# editable. El `.pth` que uv deja en site-packages es frágil en macOS: basta que algo
+# le ponga la bandera UF_HIDDEN para que Python 3.13 lo ignore en silencio, y entonces
+# los cuatro paquetes dejan de importar sin ningún mensaje de error. Esto no depende
+# de eso.
+pythonpath = ["contracts", "detector", "platform", "simulator"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-q --strict-markers"
