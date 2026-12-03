@@ -88,6 +88,33 @@ ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el 
   red descarta latidos, eso deja un hueco en `seq`, y el arnés **se niega a medir** ese stream en vez de
   contar como si no hubiera pasado nada.
 
+### Tres cosas que estaban mal, arregladas
+
+Antes de avanzar a lo siguiente, lo que quedaba torcido del paso 2:
+
+| Qué estaba mal | Cómo quedó |
+|---|---|
+| CI podía estar rojo en `main` y nadie se enteraba | `main` está protegida: los cuatro trabajos de CI son **checks requeridos**, con historial lineal, sin force push y sin excepción para el administrador. Un push directo a `main` ahora se rechaza; todo entra por pull request |
+| La tolerancia del ADR 019 seguía elegida a ojo, y no se sabía si eso importaba | `harness/sensibilidad.py` mide la otra pregunta, la que sí se puede medir hoy |
+| El lockfile recordaba un paquete que no existe, y el fallo salió lejos de su causa | Una guarda en `tests/test_estructura.py` lo atrapa antes, en el trabajo de Python |
+
+**La tolerancia.** Cuál es la correcta sigue sin saberse: ese número sale de la dispersión entre dos
+etiquetadores y hasta que haya clips doblemente etiquetados no existe. Pero *cuánto decide esa constante*
+sí se puede medir hoy, y es una pregunta distinta: el barrido vuelve a emparejar el mismo stream a varias
+tolerancias y reporta cuánto salta la tasa de detección entre dos vecinas. Sobre la corrida fija
+`simulada-01` el barrido es plano —los episodios duran más que los 400 ms de latencia del libreto, así
+que el evento cae adentro con tolerancia o sin ella—, y eso es un resultado: el 87,5% que publica ese
+reporte es del libreto y no de la constante. Con episodios de un segundo y 2 s de latencia la misma
+corrida salta de 0% a 100% entre ±500 y ±1000 ms, y ahí el barrido lo dice en letras. La deuda del ADR 019
+sigue abierta, pero pasó de declarada a medida. `python -m swq_detector.harness sensibilidad <corrida>`.
+
+**El lockfile.** `console/` iba a ser miembro del workspace de pnpm y no llegó a serlo; el lockfile se
+quedó con el importer. `pnpm install --frozen-lockfile` se niega, el fallo aparece en el trabajo de
+TypeScript —lejos de donde se originó— y hace falta `--lockfile-only --force` para podarlo, porque un
+`--lockfile-only` a secas da el lockfile por actualizado. `device/` y `console/` se quedan como están: sus
+README dicen "vacío hasta la fase 4/5" y eso es una señal puesta a propósito, no una carpeta olvidada. Lo
+que faltaba no era borrarlas, era la guarda. Son 498 pruebas ahora.
+
 ### Los dos hallazgos del hardware
 
 **La cámara no puede ir por USB.** La idea obvia —una tableta Android robusta con una cámara IR USB— está
@@ -330,6 +357,15 @@ nunca: ahí falla.
 Python se fija en 3.13 con `.python-version`, y uv lo descarga solo. mypy corre en **estricto** desde el
 primer día: activarlo después nunca pasa, porque cuando ya hay código el costo de ponerlo en verde hace que
 se posponga para siempre.
+
+`uv sync` **a secas rompe el entorno**: la raíz es `package = false` con `dependencies = []`, así que
+sincroniza sólo el grupo `dev` y desinstala pydantic y los cuatro paquetes del workspace. Siempre
+`--all-packages`, que es lo que corre CI.
+
+`main` está protegida y **no acepta push directo**: los cuatro trabajos de CI son checks requeridos, el
+historial tiene que ser lineal y la regla vale también para el administrador. Todo entra por pull request,
+incluso un cambio de una línea. Es la única forma de que "CI en verde" signifique algo en la rama que todo
+el mundo lee.
 
 ### Las ramas del repositorio
 
