@@ -387,6 +387,14 @@ placa tipo RK3588 con NPU, y equipos DMS comerciales **solo si dejan instalar so
 **Criterio de salida:** una tabla comparativa con tres candidatos, una elección escrita con su motivo, y el
 costo por equipo.
 
+**Hecho:** [`HARDWARE.md`](HARDWARE.md), y la elección quedó en el ADR 017. Dos cosas salieron distintas de
+lo que este plan suponía. La primera cierra una puerta: la cámara **no puede ir por USB**, porque el camino
+UVC de Android está documentado para "lightweight use cases" y la configuración de ejemplo topa 1280×720 a
+15 fps, así que el equipo se especifica con la cámara en el bus MIPI y no se le agrega después. La segunda
+decide el SoC por una razón que no estaba en la tabla de requisitos: **Rockchip no aparece en la lista de
+NPU soportadas por LiteRT**, y el runtime es lo único que no se puede cambiar sin repetir la fase 2. Y la
+disyuntiva 940 nm contra 850 nm resultó falsa: el sistema de referencia del sector usa las dos.
+
 ---
 
 #### 0.6 — Gestiones externas

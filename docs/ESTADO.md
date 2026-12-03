@@ -8,9 +8,10 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 
 ### Dónde vamos
 
-**Fase 0 del plan** (cimientos). **0.3 y 0.4 están hechas:** el contrato de eventos existe, los tres
-lenguajes compilan contra él y las pruebas de conformidad de los tres leen el mismo corpus; y las decisiones
-quedaron registradas en `docs/adr/`. Siguen 0.5 (hardware sobre papel) y 0.6 (las gestiones externas).
+**Fase 0 del plan** (cimientos). **0.3, 0.4 y 0.5 están hechas:** el contrato de eventos existe y los tres
+lenguajes compilan contra él leyendo el mismo corpus; las decisiones quedaron registradas en `docs/adr/`; y
+el hardware está investigado y elegido sobre papel en `docs/HARDWARE.md`. Queda **0.6**, que son trámites
+externos y necesita dos decisiones que no puedo tomar yo.
 
 ### Hecho el 3 de diciembre
 
@@ -34,6 +35,33 @@ quedaron registradas en `docs/adr/`. Siguen 0.5 (hardware sobre papel) y 0.6 (la
 - `tests/test_adr.py`: la regla "toda decisión no obvia agrega un ADR" no quedó declarada en un README. La
   prueba comprueba numeración sin huecos, las cuatro secciones, el índice completo y que no haya una
   referencia a un ADR que no existe.
+- **Hardware investigado y elegido sobre papel, subfase 0.5** → `docs/HARDWARE.md`, con la elección en el
+  ADR 017. Requisitos con número, tres candidatos con precio y fuente, costo por equipo y lo que falta
+  verificar. Dos hallazgos cambiaron la decisión; están abajo.
+
+### Los dos hallazgos del hardware
+
+**La cámara no puede ir por USB.** La idea obvia —una tableta Android robusta con una cámara IR USB— está
+descartada por documentación, no por preferencia: AOSP describe el camino UVC para *"lightweight use cases
+such as video chatting and photo kiosks"*, dice que no sirve para *"high-resolution and high-speed
+streaming"*, y su configuración de ejemplo topa 1280×720 a **15 fps**. A 15 fps un parpadeo de 150 ms son
+dos cuadros y la velocidad de apertura no se puede medir. Además depende de que el fabricante haya
+compilado el kernel y registrado el proveedor de cámara externa, así que no es algo que podamos agregar a un
+equipo ajeno. **El equipo se especifica con la cámara en el bus MIPI.**
+
+**Rockchip no está en la lista de NPU de LiteRT.** La página oficial lista Qualcomm, MediaTek, Google Tensor
+(beta), Intel y Samsung. En un RK3588 la NPU se usa con RKNN, que es otra cadena de herramientas y otro
+formato. Como el runtime es lo único que no se puede cambiar después sin repetir la fase 2, eso decidió el
+SoC: Qualcomm. De paso, dos correcciones verificadas en la fuente: NNAPI está deprecado **desde Android 15**
+y Google **no publica fecha de remoción** —el "2027" que estaba en `ARQUITECTURA.md` venía de fuentes
+secundarias—, y el delegado clásico de GPU no está marcado como deprecado.
+
+Y la disyuntiva que el plan planteaba, 940 nm contra 850 nm, resultó falsa: Guardian, de Seeing Machines,
+usa LEDs centrados en **las dos**. De su documento público de gafas salió además un criterio de aceptación
+que podemos adoptar tal cual y medir con un instrumento de mano: transmitancia IR mayor al 50% y
+reflectancia menor al 20% a 940 nm. Las gafas polarizadas no estorban; las que fallan son las **gafas de
+seguridad industrial** con lente humo y antiempañante, que es justo lo que usa una flota. Eso habilita una
+prueba barata antes de comprar nada: medir las gafas que de verdad usan los conductores.
 
 ### El reparto de validación entre los tres lenguajes
 
@@ -175,18 +203,17 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
 | 0.3 **Contrato de eventos v1** | **Hecho y verificado.** Los tres lenguajes compilan contra el mismo contrato y leen el mismo corpus |
 | 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Dieciséis, y una prueba que sostiene la regla |
-| 0.5 Hardware investigado, sin comprar | Pendiente |
-| 0.6 Gestiones externas (datasets, flota) | Pendiente |
+| 0.5 Hardware investigado, sin comprar | **Hecho.** `HARDWARE.md` y el ADR 017 |
+| 0.6 Gestiones externas (datasets, flota) | Pendiente, y necesita decisiones tuyas |
 
-Lo inmediato: **0.5, el hardware sobre papel.** No es una compra: es fijar los requisitos antes de comparar
-modelos (longitud de onda, iluminador IR, resolución y fps para medir parpadeo, SoC con NPU y delegado
-disponible, rango térmico real de una cabina al sol, alimentación de 12 y 24 V) y, sobre todos ellos, el que
-descarta de entrada a la mayoría de los equipos DMS comerciales: **que dejen instalar nuestra app con
-permisos de servicio en primer plano.** La salida es una tabla con tres candidatos, una elección escrita con
-su motivo y el costo por equipo.
+Lo inmediato: **0.6**, que no es código y por eso se olvida hasta que bloquea. Tres cosas que puedo hacer yo
+—verificar los pesos de MediaPipe en su model card, la procedencia de YuNet aguas arriba, y la versión de
+arquitectura Hexagon del QCS6490, de la que depende el ADR 017— y tres que no: decidir con qué afiliación se
+piden NTHU-DDD y DMD, enviar esas dos solicitudes, y conseguir una flota o un vehículo con conductor. Están
+todas en la lista de bloqueos de abajo.
 
-0.6 son trámites que no son código y por eso se olvidan hasta que bloquean; dos de ellos necesitan una
-decisión que no puedo tomar yo (ver abajo).
+Con 0.6 en curso termina la fase 0 y empieza la **fase 1: el arnés de validación** (ADR 008), que es
+infraestructura de software y no depende de la cámara, así que se puede empezar con video de webcam.
 
 ### Cómo se trabaja en este repositorio
 
@@ -211,6 +238,12 @@ se posponga para siempre.
       `DATASETS.md` §7 y §8; no puedo enviar correo, firmar una licencia ni declarar una afiliación.
 - [ ] Verificar la licencia de los pesos de MediaPipe en su model card, y la procedencia de YuNet
       (bloquea la fase 2, no la 0).
+- [ ] **Verificar la versión de arquitectura Hexagon del QCS6490** contra la lista de módulos de runtime que
+      publica LiteRT (`v65` a `v81`). De esto depende el ADR 017: si no está, la elección de SoC se cae.
+- [ ] Preguntar por escrito, en las solicitudes de cotización de equipos DMS comerciales, si permiten
+      instalar una aplicación propia y si entregan la señal cruda. Ningún fabricante lo publica.
+- [ ] Medir con un instrumento de mano la transmitancia y la reflectancia a 940 nm de las gafas que de
+      verdad usan los conductores de la flota que se consiga. Criterio: >50% y <20% (ver `HARDWARE.md` §5).
 - [ ] Pedir cotización a un vendedor comercial de datasets DMS, para tener el precio de la vía limpia.
 - [ ] Conseguir una flota o un vehículo con conductor para grabar (se necesita en la fase 6).
 - [ ] Revocar el token de GitHub que quedó en texto plano en el chat del 24 de noviembre.

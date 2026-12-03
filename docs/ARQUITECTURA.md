@@ -114,6 +114,10 @@ tiene retorno. Comprar entrega el núcleo a un tercero y nos deja sin señal cru
   El servicio es el dueño del ciclo de vida de la detección, y la UI es solo una vista opcional del servicio.
 - **Runtime de inferencia**: LiteRT (el antiguo TensorFlow Lite) con delegado de GPU. Hay que tenerlo claro:
   **NNAPI está deprecado y se empieza a remover en 2027**, así que no se construye nada sobre NNAPI.
+  <br>*Corrección del 3 de diciembre de 2026:* la guía de migración del NDK confirma la deprecación —en
+  Android 15— pero **no publica fecha de remoción**; el 2027 venía de fuentes secundarias. La decisión de no
+  construir sobre NNAPI no cambia. Ver `HARDWARE.md` §3, que además encontró el criterio que decidió el SoC:
+  Rockchip no está en la lista de NPU soportadas por LiteRT.
   Como el equipo es fijo y lo elegimos nosotros, podemos ir un paso más allá y compilar para la NPU del SoC
   concreto (QNN en Qualcomm), que en la práctica es la diferencia entre correr todo en el acelerador o que el
   grafo se parta en pedazos y termine más lento que la CPU. Alternativa equivalente: ONNX Runtime Mobile.

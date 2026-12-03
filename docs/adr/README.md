@@ -38,7 +38,8 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [014](014-el-sobre-lleva-shift-id-no-driver-id.md) | El sobre del evento lleva `shift_id`, no `driver_id` | 3 dic 2026 |
 | [015](015-la-licencia-se-verifica-en-los-pesos.md) | La licencia de un modelo se verifica en los pesos, no en el repositorio | 3 dic 2026 |
 | [016](016-incidentes-por-mil-kilometros-monitoreados.md) | Incidentes por 1.000 km monitoreados, nunca sin su cobertura | 3 dic 2026 |
+| [017](017-equipo-con-soc-qualcomm-y-camara-en-mipi.md) | El equipo lleva SoC Qualcomm y la cámara IR en el bus MIPI, no por USB | 3 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
-`ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 son las que salieron al construir el contrato de eventos,
-y son las que más iban a hacer falta: son las que alguien va a querer cuestionar.
+`ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
+y son las que alguien va a querer cuestionar. El 017 salió de investigar el hardware.

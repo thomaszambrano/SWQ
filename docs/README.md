@@ -11,6 +11,8 @@
 | [ARQUITECTURA.md](ARQUITECTURA.md) | Qué se construye y por qué, capa por capa, con las alternativas descartadas |
 | [PLAN.md](PLAN.md) | En qué orden, por fases, hasta el MVP |
 | [PLAN_ML_DETECCION.md](PLAN_ML_DETECCION.md) | Cómo se construye y se mide la parte de ML del detector |
+| [HARDWARE.md](HARDWARE.md) | Qué equipo va en la cabina, con requisitos, tres candidatos, precios y fuentes |
+| [DATASETS.md](DATASETS.md) | Qué datos existen, con qué licencia, y qué se puede usar para entrenar |
 | [adr/](adr/) | Las decisiones, una por archivo, con su motivo |
 
 `ESTADO.md` se actualiza al final de cada sesión de trabajo. Es lo que permite que la siguiente
