@@ -148,7 +148,7 @@ Y ahí está la trampa que hay que revisar en cada modelo del proyecto:
 |---|---|---|---|
 | **YuNet** (OpenCV Zoo) | MIT | MIT — *"All files in this directory are licensed under MIT License"* | **Sí** |
 | **InsightFace** (RetinaFace, SCRFD) | MIT — *"no limitation for both academic and commercial usage"* | *"available for non-commercial research purposes only"* | **No** |
-| **MediaPipe Face Landmarker** | No declarada en la página oficial | **No declarada** en la página oficial de Google | Por verificar |
+| **MediaPipe Face Landmarker** | Apache-2.0 (el repositorio de código) | **No declarada por Google.** Sólo un espejo de terceros en Hugging Face dice `apache-2.0` | **No** — ADR 018 |
 | **PINTO model zoo** | MIT en la raíz | Por modelo; el de RetinaFace trae un MIT **encima de pesos que arriba son no comerciales** | No fiable |
 
 **InsightFace es el caso de referencia para todo el proyecto:** código MIT con la frase explícita de que
@@ -161,6 +161,40 @@ biblioteca que casi cualquier tutorial de detección facial usa por defecto.
 pesos**, no la del repositorio, y se anota aquí con la cita literal. Un modelo convertido (ONNX, TFLite)
 no mejora la licencia de lo que convirtió.
 
+### La procedencia de YuNet, verificada el 3 de diciembre de 2026
+
+Se verificó bajando los archivos directamente, no leyendo la página del repositorio. Cuatro licencias
+distintas conviven en la cadena, y la que manda es la que está pegada a los pesos:
+
+| Dónde | Qué dice | Por qué importa |
+|---|---|---|
+| `opencv_zoo/models/face_detection_yunet/LICENSE` | **MIT License, Copyright (c) 2020 Shiqi Yu** | Está en el **mismo directorio que el `.onnx`**. Es la verificación que exige el ADR 015, y da el veredicto |
+| `opencv_zoo/LICENSE` (raíz) | Apache License 2.0 | Es la del repositorio. Mirar sólo esto es el error que el ADR 015 prohíbe, incluso cuando el resultado es benigno |
+| `ShiqiYu/libfacedetection.train/LICENSE` (origen del entrenamiento) | **BSD 3-Clause, Copyright (c) 2022-2026 Shiqi Yu** | Obliga a conservar la atribución y prohíbe usar el nombre del autor para promocionar. Es una obligación nuestra si embarcamos el modelo |
+| WIDER Face (el dato de entrenamiento) | *"License: Creative Common License (cc by-nc-nd)"* | **No comercial y sin derivadas.** Es la tensión que resuelve el ADR 018 |
+
+El README del modelo fija el origen exacto, con *commit*, lo cual permite auditarlo:
+*"Model source: https://github.com/ShiqiYu/libfacedetection.train/blob/a61a428929148171b488f024b5d6774f93cdbc13/tasks/task1/onnx/yunet.onnx"*.
+El peso por defecto hoy es `face_detection_yunet_2026may.onnx`, de forma de entrada dinámica y pensado para
+OpenCV 5.x; quedan publicadas la variante `2023mar` de forma fija y una cuantizada `int8bq`. **Para el banco
+conviene la de forma fija:** una entrada dinámica es flexibilidad que no necesitamos y una fuente de
+diferencias entre lo que mide el arnés y lo que corre en el equipo.
+
+### Lo que MediaPipe no dice
+
+La página oficial de Google del Face Landmarker describe el *bundle* —*"The following models are packaged
+together into a downloadable model bundle"*— y **no declara licencia ni términos de uso** de
+`face_landmarker.task`. La columna "Model Cards" de su tabla enlaza a un repositorio de **Hugging Face de la
+comunidad** (`litert-community/MediaPipe-FaceLandmarker`), que declara `apache-2.0` y lo atribuye a los PDF
+de tarjeta de modelo de Google, y que además afirma que el `.task` es idéntico byte a byte al artefacto que
+Google publica. Eso último es procedencia, no licencia: un tercero no otorga licencia sobre un archivo
+ajeno. Dos cosas útiles que sí dice esa tarjeta, por si alguna vez se usa en banco: declara fuera de alcance
+*"any form of surveillance or identity recognition"*, y **no publica el dato de entrenamiento** —sólo los
+conjuntos de evaluación—, de modo que ni siquiera se puede repetir con MediaPipe el análisis que se le hizo
+a YuNet.
+
+Conclusión en el ADR 018: fuera del producto, admisible como herramienta de medición.
+
 ---
 
 ## 5. Qué sale de todo esto
@@ -169,9 +203,16 @@ La arquitectura de tres etapas absorbe el problema mejor de lo que estaba previs
 
 | Etapa | Cuánto dato necesita | De dónde sale |
 |---|---|---|
-| **1. Cara + landmarks** | Millones de imágenes | **Pesos preentrenados de licencia permisiva verificada.** YuNet (MIT) es el candidato; InsightFace queda descartado. No entrenamos nada acá |
-| **2. Cabezas especializadas** (estado de ojo, pose) | Miles de recortes | **Nuestra propia grabación.** Y de todas formas tenía que venir de la cámara IR definitiva |
+| **1. Cara** | Millones de imágenes | **Pesos preentrenados de licencia permisiva verificada.** YuNet (MIT, verificado en los pesos) es el candidato; InsightFace queda descartado y MediaPipe queda fuera del producto por el ADR 018. No entrenamos nada acá |
+| **2. Landmarks, cabezas especializadas** (estado de ojo, pose) | Miles de recortes | **Nuestra propia grabación.** Y de todas formas tenía que venir de la cámara IR definitiva |
 | **3. Modelo temporal** | Secuencias de features | Nuestro por construcción: se entrena sobre features, no sobre píxeles |
+
+**Ese corrimiento de los landmarks cuesta trabajo y hay que decirlo.** La tabla original daba por hecho
+que la etapa 1 entregaba cara *y* landmarks desde pesos preentrenados, y el único modelo con buena malla
+—MediaPipe— no tiene licencia declarada por quien lo publica. Así que la etapa 1 queda reducida a detectar
+la cara, y los puntos del ojo pasan a la etapa 2, con nuestro dato. La fase 2 se alarga; el arnés del ADR
+008 no cambia, porque mide features, no de dónde salieron. La alternativa era embarcar un peso sin licencia,
+y esa no es una alternativa.
 
 "Las features son el contrato" era un argumento de modularidad. También es lo que **confina el problema
 de licencias a la etapa 1**, que es justo donde un modelo permisivo lo resuelve. La etapa 2 necesita poco
@@ -324,10 +365,12 @@ Se llena a medida que se envían. Sin fecha anotada, el criterio de salida de 0.
 
 No bloquean la fase 0. Bloquean la fase 2, cuando haya que elegir pesos de verdad.
 
-- [ ] Licencia real de los pesos de **MediaPipe Face Landmarker**, en su model card de Hugging Face
-      (`litert-community/MediaPipe-FaceLandmarker`), no en la página de documentación.
-- [ ] Procedencia de **YuNet**: el repositorio apunta a `ShiqiYu/libfacedetection.train` para el
-      entrenamiento. Hay que verificar con qué dato se entrenó y bajo qué términos.
+- [x] Licencia real de los pesos de **MediaPipe Face Landmarker**. *Verificado el 3 de diciembre de 2026:*
+      Google no la declara; la declaración viene de un espejo de la comunidad. Queda fuera del producto
+      (ADR 018, §4).
+- [x] Procedencia de **YuNet**: con qué dato se entrenó y bajo qué términos. *Verificado el 3 de diciembre
+      de 2026:* MIT junto a los pesos, origen fijado por *commit*, repositorio de entrenamiento BSD-3, y
+      WIDER Face CC BY-NC-ND como riesgo residual asumido (ADR 018, §4).
 - [ ] Si **MRL Eye** sigue publicado en algún lado con licencia verificable.
 - [ ] Cotización de al menos un vendedor comercial de datasets DMS, para tener el precio de la vía limpia.
 
@@ -345,6 +388,11 @@ No bloquean la fase 0. Bloquean la fase 2, cuando haya que elegir pesos de verda
 - [RT-GENE / RT-BENE](https://github.com/Tobias-Fischer/rt_gene)
 - [Open Images V7, datos y licencias](https://storage.googleapis.com/openimages/web/factsfigures_v7.html)
 - [Términos de Roboflow](https://roboflow.com/terms)
-- [YuNet en OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)
+- [YuNet en OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) ·
+  [licencia MIT junto a los pesos](https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE) ·
+  [`libfacedetection.train`, BSD-3](https://github.com/ShiqiYu/libfacedetection.train/blob/master/LICENSE) ·
+  [WIDER Face, CC BY-NC-ND](http://shuoyang1213.me/WIDERFACE/)
 - [InsightFace](https://github.com/deepinsight/insightface)
-- [MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker)
+- [MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) ·
+  [espejo de la comunidad en Hugging Face](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker) (declara `apache-2.0`; no es de Google) ·
+  [licencia del código de MediaPipe](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE)

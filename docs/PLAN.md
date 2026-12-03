@@ -409,11 +409,19 @@ disyuntiva 940 nm contra 850 nm resultó falsa: el sistema de referencia del sec
 
 **Criterio de salida:** solicitudes enviadas con fecha anotada, y al menos un contacto de flota abierto.
 
+**Hecho el 3 de diciembre, la parte que no necesitaba a nadie más:** las tres verificaciones de licencias y
+de hardware que estaban anotadas como pendientes. Resultado en `ESTADO.md` → "Lo que dieron las
+verificaciones de 0.6", con el detalle en `DATASETS.md` §4 y `HARDWARE.md` §3. Dos consecuencias que entran
+al plan: **MediaPipe no se embarca** —Google no declara la licencia de sus pesos (ADR 018), así que los
+landmarks finos pasan a ser trabajo de la fase 2— y el **QCS6490 es Hexagon `v68`**, que está en la lista de
+LiteRT, con lo que el ADR 017 deja de estar condicionado. Lo que falta de 0.6 son los trámites: afiliación,
+las dos solicitudes, la cotización comercial y la flota.
+
 ---
 
 **Salida de la fase 0 completa:** CI en verde con la guarda de secretos probada, el contrato de eventos
-generando tipos en los tres lenguajes, los doce ADR escritos, el hardware elegido sobre papel y las dos
-gestiones externas en curso.
+generando tipos en los tres lenguajes, los ADR escritos —dieciocho, no doce—, el hardware elegido sobre
+papel y las dos gestiones externas en curso.
 
 ---
 
@@ -427,7 +435,9 @@ La inversión de orden respecto al proyecto anterior. **El arnés antes que el d
   microsueño, PERCLOS contra referencia, cobertura (porcentaje de tiempo con señal confiable) y tasa de pérdida
   de rostro.
 - **Línea base geométrica en Python**: EAR, MAR y pose sobre MediaPipe, pero ya calculando PERCLOS y microsueño
-  con las definiciones de `ARQUITECTURA.md` §1, no el puntaje inventado del sistema anterior.
+  con las definiciones de `ARQUITECTURA.md` §1, no el puntaje inventado del sistema anterior. MediaPipe sirve
+  acá y no en el equipo: el ADR 018 lo admite como herramienta de medición en banco, porque eso no se
+  distribuye, y lo prohíbe en el producto. Lo que se embarca sale de la fase 2.
 - **Datos**: MRL Eye y UTA-RLDD descargados; NTHU-DDD y DMD cuando aprueben; más grabaciones propias con webcam
   y en carro, incluyendo de noche, con gafas y con la cámara mal puesta a propósito.
 - Criterio de etiquetado escrito, y una parte etiquetada dos veces para medir el acuerdo entre etiquetadores.

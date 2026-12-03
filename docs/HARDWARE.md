@@ -78,6 +78,26 @@ Dos correcciones a lo que teníamos escrito, verificadas en la fuente:
 - El delegado clásico de GPU **no** está marcado como deprecado en su página; sigue documentado con la API
   de `Interpreter`. Lo que Google recomienda ahí es usar LiteRT a través de Google Play services.
 
+### La condición del ADR 017, verificada el 3 de diciembre de 2026
+
+El ADR 017 quedó condicionado a que la versión de arquitectura Hexagon del QCS6490 estuviera entre las que
+publica LiteRT (`v65` a `v81`). Resultado: **está, es v68.** Con dos advertencias sobre de dónde sale el dato.
+
+| Fuente | Qué dice | Qué tan primaria es |
+|---|---|---|
+| `quic/ai-hub-models` (GitHub de Qualcomm Innovation Center) | Lista **QCS 6490** entre los *"IoT Platforms"* soportados por AI Hub, y lista *"LiteRT (TensorFlow Lite) — Android, Linux"* entre los runtimes soportados | **De Qualcomm.** Confirma que el camino QCS6490 + LiteRT existe en su propia documentación |
+| `pytorch/executorch`, `backends/qualcomm/serialization/qc_schema.py` | `QcomChipset.QCM6490: SocInfo(QcomChipset.QCM6490, HtpInfo(HtpArch.V68, 2))` — y `QCM6490 = 93  # v68` | **Secundaria**, pero es el mapeo que usa una cadena de herramientas real contra el backend QNN, no una nota de prensa |
+
+Las dos advertencias: el valor `v68` sale de un proyecto de terceros, no de una tabla de Qualcomm; y
+`docs.qualcomm.com` y el portal de AI Hub **se renderizan por JavaScript**, así que la tabla oficial de
+`dsp_arch` por SoC no se puede leer con las herramientas de esta sesión. Queda como confirmación pendiente
+—con el ODM, por escrito, en la cotización— pero ya no es un bloqueo: `v68` está en la lista, el ODM lo
+confirma o lo desmiente en una línea, y hay dos fuentes independientes apuntando al mismo número.
+
+Dato adicional del mismo archivo, útil para la fase 2: el QCM6490 trae **2 MB de VTCM**, que es la memoria
+rápida del acelerador. Es el número que limita el tamaño de modelo que corre sin partirse, y hay que tenerlo
+a la vista al diseñar las tres etapas, no después.
+
 ---
 
 ## 4. Los tres caminos
@@ -96,7 +116,7 @@ QCS6490), 399 USD en Arrow y 499 USD en otro distribuidor; el *Vision Kit* 699 U
 |---|---|
 | Es la única familia cuyo camino de NPU está en la documentación de LiteRT. El runtime es lo único que no se puede cambiar después sin repetir la fase 2 | Es un kit de desarrollo: sin caja, sin entrada de 9 a 36 V, sin diseño térmico y sin montaje |
 | Android 13, arm64, API ≥ 31: cumple los requisitos que la página de NPU exige | Disponibilidad irregular y precios de reventa inflados |
-| Sirve de banco de pruebas desde la fase 1 sin comprometer la compra | Hay que verificar que la versión de HTP del QCS6490 esté en la lista `v65`–`v81` |
+| Sirve de banco de pruebas desde la fase 1 sin comprometer la compra | ~~Hay que verificar que la versión de HTP del QCS6490 esté en la lista `v65`–`v81`~~ Verificado: es `v68` (§3) |
 
 ### B. SOM o placa RK3588 industrial de un ODM, con la cámara integrada
 
@@ -219,18 +239,22 @@ cotización: nadie cotizó nada todavía, y por eso la compra está al final de 
 
 ## 8. Lo que falta verificar, en orden de lo que más bloquea
 
-1. **Versión de arquitectura Hexagon del QCS6490** contra la lista de módulos de runtime de LiteRT. Es la
-   condición de la que depende la decisión del §6.
-2. **Disponibilidad real** de una RUBIK Pi 3 o de un RB3 Gen 2, que hoy aparece sin existencias en el
+El punto que encabezaba esta lista —la versión de Hexagon del QCS6490— salió de ella el 3 de diciembre de
+2026: es `v68` y está en la lista de LiteRT (§3). Queda sólo como confirmación por escrito del ODM.
+
+1. **Disponibilidad real** de una RUBIK Pi 3 o de un RB3 Gen 2, que hoy aparece sin existencias en el
    distribuidor que publica precio.
-3. **Respuesta del OV2311 a 940 nm** en su hoja de datos: las páginas de los módulos dicen "sin filtro IR" y
+2. **Respuesta del OV2311 a 940 nm** en su hoja de datos: las páginas de los módulos dicen "sin filtro IR" y
    "alta eficiencia cuántica en NIR", pero ninguna publica la curva.
-4. **Apertura de los equipos DMS comerciales**, como pregunta escrita en la solicitud de cotización, junto
+3. **Apertura de los equipos DMS comerciales**, como pregunta escrita en la solicitud de cotización, junto
    con el precio por equipo y si entregan la señal cruda.
-5. **Prueba de gafas de la flota real** con un instrumento de mano, contra el criterio de >50% de
+4. **Prueba de gafas de la flota real** con un instrumento de mano, contra el criterio de >50% de
    transmitancia y <20% de reflectancia a 940 nm.
-6. **Homologación vehicular** (E-mark, ISO 16750) de lo que cotice el ODM, y qué exige la normativa
+5. **Homologación vehicular** (E-mark, ISO 16750) de lo que cotice el ODM, y qué exige la normativa
    colombiana para un equipo instalado en cabina.
+6. **`dsp_arch` del QCS6490 en una tabla de Qualcomm**, cuando haya un navegador a mano o acceso al SDK de
+   AI Engine Direct. Es cerrar con fuente primaria algo que hoy está confirmado por dos fuentes
+   independientes.
 
 ---
 
@@ -251,5 +275,7 @@ cotización: nadie cotizó nada todavía, y por eso la compra está al final de 
 - [Leopard Imaging — módulos OV2311](https://leopardimaging.com/product-tag/ov2311/) ·
   [Arducam OV2311 NoIR para Raspberry Pi](https://www.arducam.com/arducam-ov2311-mipi-2mp-global-shutter-camera-module-for-raspberry-pi-noir.html) ·
   [Arducam OV2311 para Jetson](https://www.robotshop.com/products/arducam-2mp-ov2311-global-shutter-m12-noir-mono-camera-module-jetson-nano)
+- [Qualcomm AI Hub Models — chipsets y runtimes soportados](https://github.com/quic/ai-hub-models/blob/main/README.md) (repositorio de Qualcomm Innovation Center)
+- [ExecuTorch — `qc_schema.py`, mapeo de SoC a arquitectura HTP](https://github.com/pytorch/executorch/blob/main/backends/qualcomm/serialization/qc_schema.py) (de terceros)
 - [androidboard.tech — SOM RK3588 industrial](https://www.androidboard.tech/Product-Center/1921.html) (vendedor único, sin verificar) ·
   [Geniatech — QCS6490 vs RK3588](https://www.geniatech.com/qcs6490-vs-rk3588/) (vendedor)

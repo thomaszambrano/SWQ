@@ -38,6 +38,9 @@ externos y necesita dos decisiones que no puedo tomar yo.
 - **Hardware investigado y elegido sobre papel, subfase 0.5** → `docs/HARDWARE.md`, con la elección en el
   ADR 017. Requisitos con número, tres candidatos con precio y fuente, costo por equipo y lo que falta
   verificar. Dos hallazgos cambiaron la decisión; están abajo.
+- **Las tres verificaciones de 0.6 que no necesitaban a nadie más.** Dos cambiaron algo: MediaPipe queda
+  fuera del producto y los landmarks pasan a ser trabajo nuestro (ADR 018), y el QCS6490 es `v68`, así que
+  el ADR 017 deja de estar condicionado. Abajo el detalle.
 
 ### Los dos hallazgos del hardware
 
@@ -118,6 +121,34 @@ only", en el mismo repositorio. YuNet (OpenCV Zoo) sí es MIT en código y pesos
 Esto valida el diseño de tres etapas por una razón no prevista: **confina el problema de licencias a la
 etapa 1**, donde un modelo permisivo lo resuelve. La etapa 2 necesita miles de recortes, no millones, y
 esos los grabamos nosotros — como ya exigía la restricción técnica de usar la cámara IR definitiva.
+
+### Lo que dieron las verificaciones de 0.6
+
+Las tres que no necesitaban a nadie más. Dos cambiaron algo.
+
+**1. MediaPipe queda fuera del producto, y los landmarks se vuelven trabajo nuestro.** La página oficial de
+Google del Face Landmarker **no declara licencia** del `face_landmarker.task`. La única declaración que
+existe la hace un espejo de la comunidad en Hugging Face, que dice `apache-2.0` y lo atribuye a los PDF de
+Google — pero un tercero no otorga licencia sobre un archivo ajeno. Decisión en el ADR 018: admisible como
+herramienta de medición en banco, no embarcable. El costo es real y conviene no disimularlo: la etapa 1
+queda reducida a **detectar la cara** con YuNet, y los puntos del ojo pasan a la etapa 2, con nuestro
+propio dato. La fase 2 se alarga.
+
+**2. YuNet pasa la prueba, con un riesgo residual anotado.** El `LICENSE` que vive en el **mismo directorio
+que el `.onnx`** es MIT (Shiqi Yu, 2020) — que es exactamente la verificación que exige el ADR 015, y no la
+del README. El README fija el origen con *commit*, y el repositorio de entrenamiento aguas arriba es BSD-3.
+Lo que apareció de nuevo: el dato con el que se entrenó, **WIDER Face, es CC BY-NC-ND**. Un autor otorgando
+MIT sobre pesos entrenados con dato no comercial. No lo resolvemos —es materia legal abierta y depende de
+jurisdicción—, lo dejamos escrito: nos apoyamos en la concesión explícita del autor, y si un contrato de
+cliente pide garantía de propiedad intelectual sobre el modelo, esto es lo primero que va a un abogado. Y no
+es evitable cambiando de modelo: casi todo detector de caras abierto se entrenó sobre WIDER Face.
+
+**3. El QCS6490 es Hexagon `v68`, y `v68` está en la lista de LiteRT.** El ADR 017 deja de estar
+condicionado. El número sale del mapeo de SoC a arquitectura HTP de ExecuTorch (`QCM6490 → HtpArch.V68`,
+2 MB de VTCM), y el repositorio de AI Hub de Qualcomm lista el QCS 6490 entre sus plataformas IoT y LiteRT
+entre sus runtimes. Falta cerrarlo con una tabla de Qualcomm: `docs.qualcomm.com` y el portal de AI Hub se
+renderizan por JavaScript y no se pudieron leer desde acá. Dos fuentes independientes dan el mismo número,
+así que no bloquea; se pide confirmación por escrito en la cotización del ODM.
 
 ### Hecho el 24 de noviembre
 
@@ -202,15 +233,16 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 | 0.1 Repositorio y estructura | **Hecho** |
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
 | 0.3 **Contrato de eventos v1** | **Hecho y verificado.** Los tres lenguajes compilan contra el mismo contrato y leen el mismo corpus |
-| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Dieciséis, y una prueba que sostiene la regla |
+| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Dieciocho ya, y una prueba que sostiene la regla |
 | 0.5 Hardware investigado, sin comprar | **Hecho.** `HARDWARE.md` y el ADR 017 |
-| 0.6 Gestiones externas (datasets, flota) | Pendiente, y necesita decisiones tuyas |
+| 0.6 Gestiones externas (datasets, flota) | **Mi parte, hecha.** Las tres verificaciones están cerradas; lo que queda necesita decisiones tuyas |
 
-Lo inmediato: **0.6**, que no es código y por eso se olvida hasta que bloquea. Tres cosas que puedo hacer yo
-—verificar los pesos de MediaPipe en su model card, la procedencia de YuNet aguas arriba, y la versión de
-arquitectura Hexagon del QCS6490, de la que depende el ADR 017— y tres que no: decidir con qué afiliación se
-piden NTHU-DDD y DMD, enviar esas dos solicitudes, y conseguir una flota o un vehículo con conductor. Están
-todas en la lista de bloqueos de abajo.
+Lo inmediato: **0.6**, que no es código y por eso se olvida hasta que bloquea. Las tres verificaciones que
+podía hacer yo están hechas (abajo, "Lo que dieron las verificaciones de 0.6"). Lo que queda de 0.6 no lo
+puedo hacer yo: decidir con qué afiliación se piden NTHU-DDD y DMD, enviar esas dos solicitudes, pedir una
+cotización de datasets DMS —preguntando por escrito si los equipos dejan instalar software propio y si
+entregan la señal cruda— y conseguir una flota o un vehículo con conductor. Están en la lista de bloqueos de
+abajo.
 
 Con 0.6 en curso termina la fase 0 y empieza la **fase 1: el arnés de validación** (ADR 008), que es
 infraestructura de software y no depende de la cámara, así que se puede empezar con video de webcam.
@@ -236,10 +268,11 @@ se posponga para siempre.
 
 - [ ] **Decidir con qué afiliación se piden NTHU-DDD y DMD.** Los borradores están listos en
       `DATASETS.md` §7 y §8; no puedo enviar correo, firmar una licencia ni declarar una afiliación.
-- [ ] Verificar la licencia de los pesos de MediaPipe en su model card, y la procedencia de YuNet
-      (bloquea la fase 2, no la 0).
-- [ ] **Verificar la versión de arquitectura Hexagon del QCS6490** contra la lista de módulos de runtime que
-      publica LiteRT (`v65` a `v81`). De esto depende el ADR 017: si no está, la elección de SoC se cae.
+- [x] ~~Verificar la licencia de los pesos de MediaPipe y la procedencia de YuNet.~~ **Hecho el 3 de
+      diciembre**, y cambió el plan de ML: ADR 018 y `DATASETS.md` §4.
+- [x] ~~Verificar la versión de arquitectura Hexagon del QCS6490.~~ **Hecho el 3 de diciembre: es `v68`**, y
+      está en la lista de LiteRT. El ADR 017 deja de estar condicionado. Queda pedirle al ODM que lo
+      confirme por escrito, porque el número viene de una cadena de herramientas de terceros.
 - [ ] Preguntar por escrito, en las solicitudes de cotización de equipos DMS comerciales, si permiten
       instalar una aplicación propia y si entregan la señal cruda. Ningún fabricante lo publica.
 - [ ] Medir con un instrumento de mano la transmitancia y la reflectancia a 940 nm de las gafas que de

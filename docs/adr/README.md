@@ -39,7 +39,9 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [015](015-la-licencia-se-verifica-en-los-pesos.md) | La licencia de un modelo se verifica en los pesos, no en el repositorio | 3 dic 2026 |
 | [016](016-incidentes-por-mil-kilometros-monitoreados.md) | Incidentes por 1.000 km monitoreados, nunca sin su cobertura | 3 dic 2026 |
 | [017](017-equipo-con-soc-qualcomm-y-camara-en-mipi.md) | El equipo lleva SoC Qualcomm y la cámara IR en el bus MIPI, no por USB | 3 dic 2026 |
+| [018](018-un-peso-sin-licencia-declarada-no-se-embarca.md) | Un peso sin licencia declarada no se embarca, y la del dato de entrenamiento no se hereda | 3 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
-y son las que alguien va a querer cuestionar. El 017 salió de investigar el hardware.
+y son las que alguien va a querer cuestionar. El 017 salió de investigar el hardware, y el 018 de aplicar
+la regla del 015 a los dos modelos candidatos: uno la pasó y el otro no.

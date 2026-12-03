@@ -43,3 +43,10 @@ en el plan: el iluminador apunta a los ojos de una persona diez horas al día, a
 validación de seguridad fotobiológica (IEC 62471) — a 940 nm hace falta más potencia porque el sensor es
 menos eficiente, de modo que el ahorro de brillo visible se paga ahí. La comparación completa, con precios y
 fuentes, está en [`docs/HARDWARE.md`](../HARDWARE.md).
+
+*Nota del 3 de diciembre de 2026, el mismo día:* la condición se verificó. El QCS6490 es **Hexagon v68**,
+que está en la lista de LiteRT, según el mapeo de SoC a arquitectura HTP de ExecuTorch; y el repositorio de
+AI Hub de Qualcomm lista el QCS 6490 entre sus plataformas IoT soportadas y LiteRT entre sus runtimes. La
+decisión deja de estar condicionada. Lo que queda es confirmarlo por escrito en la cotización del ODM,
+porque el número `v68` sale de una cadena de herramientas de terceros y no de una tabla de Qualcomm: las
+páginas de Qualcomm se renderizan por JavaScript y no se pudieron leer. Ver `HARDWARE.md` §3.

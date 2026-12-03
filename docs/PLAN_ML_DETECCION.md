@@ -26,12 +26,20 @@ dato IR propio es el activo que hay que construir, y por eso las cabezas de la e
 
 | Pieza | Etapa | ¿Se entrena? | Fuente de datos |
 |---|---|---|---|
-| Rostro + landmarks | 1 | No. Modelo abierto que se usa tal cual | MediaPipe Face Landmarker / SCRFD+PIPNet |
+| Rostro (detección) | 1 | No. Modelo abierto que se usa tal cual | **YuNet**, MIT verificado en los pesos |
+| Landmarks del ojo | 1 en banco, 2 en el producto | En banco no; para embarcar, **sí, propio** | MediaPipe en banco (medición, no se distribuye); dato IR propio para lo que se embarca |
 | Cabeza de estado de ojo | 2 | **Sí, propio** | MRL Eye (IR) + dato IR propio |
 | Cabeza de pose de cabeza | 2 | Se adapta (tipo 6DRepNet) | pesos abiertos + fine-tuning con dato propio |
 | Modelo temporal (somnolencia) | 3 | **Sí, propio. Llega al final** | conjunto de oro propio + DROZY (KSS) + UTA-RLDD |
 
 La decisión de la etapa 3 corre como **reglas** hasta que el modelo temporal exista y gane en el arnés.
+
+**Cambio del 3 de diciembre de 2026 (ADR 018).** La fila de landmarks se partió en dos. Google no declara la
+licencia de los pesos de MediaPipe Face Landmarker, y un peso sin licencia declarada por quien lo publica no
+se embarca. Así que la etapa 1 del producto se queda con la detección de rostro —YuNet, MIT verificado junto
+al `.onnx`— y los puntos del ojo pasan a entrenarse con dato propio, como ya pasaba con el estado del ojo.
+MediaPipe sigue siendo la referencia del banco: genera etiquetas y línea base, y eso no se distribuye. El
+costo es tiempo de la fase 2, y está anotado en `DATASETS.md` §4 y §5.
 
 ---
 
