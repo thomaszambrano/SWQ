@@ -40,8 +40,11 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [016](016-incidentes-por-mil-kilometros-monitoreados.md) | Incidentes por 1.000 km monitoreados, nunca sin su cobertura | 3 dic 2026 |
 | [017](017-equipo-con-soc-qualcomm-y-camara-en-mipi.md) | El equipo lleva SoC Qualcomm y la cámara IR en el bus MIPI, no por USB | 3 dic 2026 |
 | [018](018-un-peso-sin-licencia-declarada-no-se-embarca.md) | Un peso sin licencia declarada no se embarca, y la del dato de entrenamiento no se hereda | 3 dic 2026 |
+| [019](019-la-regla-de-emparejamiento-es-la-metrica.md) | La regla de emparejamiento es la métrica: uno a uno y tres resultados | 3 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
 y son las que alguien va a querer cuestionar. El 017 salió de investigar el hardware, y el 018 de aplicar
-la regla del 015 a los dos modelos candidatos: uno la pasó y el otro no.
+la regla del 015 a los dos modelos candidatos: uno la pasó y el otro no. El 019 salió de escribir el arnés
+del 008: la regla con la que se emparejan eventos y episodios decide más sobre las cifras que el detector
+mismo, así que no podía quedarse como una constante en el código.

@@ -13,6 +13,9 @@ lenguajes compilan contra él leyendo el mismo corpus; las decisiones quedaron r
 el hardware está investigado y elegido sobre papel en `docs/HARDWARE.md`. Queda **0.6**, que son trámites
 externos y necesita dos decisiones que no puedo tomar yo.
 
+Como 0.6 depende de gestiones externas y no de código, **la fase 1 ya empezó**: el arnés de validación del
+ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el reporte.
+
 ### Hecho el 3 de diciembre
 
 - `docs/DATASETS.md`: inventario de datasets con licencias **verificadas en la fuente**, los borradores
@@ -41,6 +44,13 @@ externos y necesita dos decisiones que no puedo tomar yo.
 - **Las tres verificaciones de 0.6 que no necesitaban a nadie más.** Dos cambiaron algo: MediaPipe queda
   fuera del producto y los landmarks pasan a ser trabajo nuestro (ADR 018), y el QCS6490 es `v68`, así que
   el ADR 017 deja de estar condicionado. Abajo el detalle.
+- **El primer pedazo de la fase 1: las métricas y el reporte del arnés** (`detector/swq_detector/harness/`,
+  cuatro módulos, 74 pruebas, 277 en todo el repositorio). Son funciones puras sobre una anotación de
+  referencia y un stream de eventos del contrato: no abren video, no cargan pesos, corren en 0,03 s en CI.
+  Tres reglas del proyecto quedaron escritas como tipos y no como advertencias en un README: una `Tasa` no
+  se puede construir sin su tiempo monitoreado (ADR 016), una corrida no se puede evaluar sin declarar su
+  `Procedencia` y el Markdown de un simulador abre diciendo que no es un resultado (ADR 012), y la regla de
+  emparejamiento —uno a uno, con los duplicados en su propia columna— es el ADR 019 nuevo.
 
 ### Los dos hallazgos del hardware
 
@@ -233,7 +243,7 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 | 0.1 Repositorio y estructura | **Hecho** |
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
 | 0.3 **Contrato de eventos v1** | **Hecho y verificado.** Los tres lenguajes compilan contra el mismo contrato y leen el mismo corpus |
-| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Dieciocho ya, y una prueba que sostiene la regla |
+| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Diecinueve ya, y una prueba que sostiene la regla |
 | 0.5 Hardware investigado, sin comprar | **Hecho.** `HARDWARE.md` y el ADR 017 |
 | 0.6 Gestiones externas (datasets, flota) | **Mi parte, hecha.** Las tres verificaciones están cerradas; lo que queda necesita decisiones tuyas |
 
@@ -244,8 +254,21 @@ cotización de datasets DMS —preguntando por escrito si los equipos dejan inst
 entregan la señal cruda— y conseguir una flota o un vehículo con conductor. Están en la lista de bloqueos de
 abajo.
 
-Con 0.6 en curso termina la fase 0 y empieza la **fase 1: el arnés de validación** (ADR 008), que es
-infraestructura de software y no depende de la cámara, así que se puede empezar con video de webcam.
+Mientras eso avanza, la **fase 1 — el arnés de validación** (ADR 008) ya arrancó por donde no depende de
+nadie. En orden, y con lo hecho marcado:
+
+| Paso de la fase 1 | Estado |
+|---|---|
+| 1. Métricas y reporte, sobre secuencias sintéticas | **Hecho.** `detector/swq_detector/harness/`, 74 pruebas, sin video |
+| 2. El arnés completo: entra video con metadatos, salen eventos y reporte | Siguiente, cuando haya detector que reproducir |
+| 3. El simulador hostil (ADR 012) | En curso: es lo que le va a dar streams de verdad al arnés |
+| 4. Línea base geométrica sobre clips de webcam | Necesita tu decisión sobre el conjunto fijo de clips de CI |
+| 5. Criterio de etiquetado y doble etiquetado | Después del 4; es lo que fija la tolerancia del ADR 019 |
+
+Lo que ya se puede decir del arnés: mide falsas alarmas por hora **sobre conducción anotada y sobre tiempo
+monitoreado** (son dos números distintos y el reporte muestra los dos), latencia con signo, PERCLOS contra
+referencia sólo si las rejillas de ventanas coinciden, cobertura por estado de monitoreo y pérdidas de
+rostro. Lo que todavía **no** mide: nada real, porque no hay un solo clip anotado en el repositorio.
 
 ### Cómo se trabaja en este repositorio
 

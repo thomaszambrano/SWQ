@@ -3,7 +3,7 @@ name = "swq-detector"
 version = "0.0.0"
 description = "Motor de deteccion: features, reglas, arnes y entrenamiento"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = ["swq-contracts"]
 
 [build-system]
 requires = ["hatchling"]

@@ -433,7 +433,10 @@ La inversión de orden respecto al proyecto anterior. **El arnés antes que el d
   Corre en CI sobre un conjunto fijo de clips.
 - **Métricas que reporta cada corrida**: falsas alarmas por hora de conducción, latencia de detección de
   microsueño, PERCLOS contra referencia, cobertura (porcentaje de tiempo con señal confiable) y tasa de pérdida
-  de rostro.
+  de rostro. **Hecho el 3 de diciembre:** `detector/swq_detector/harness/`, cuatro módulos y 74 pruebas, sin
+  abrir un solo video. Son funciones puras sobre una anotación y un stream de eventos del contrato, así que
+  corren en CI hoy. La regla de emparejamiento quedó en el ADR 019, porque decide más sobre las cifras que el
+  detector mismo.
 - **Línea base geométrica en Python**: EAR, MAR y pose sobre MediaPipe, pero ya calculando PERCLOS y microsueño
   con las definiciones de `ARQUITECTURA.md` §1, no el puntaje inventado del sistema anterior. MediaPipe sirve
   acá y no en el equipo: el ADR 018 lo admite como herramienta de medición en banco, porque eso no se
