@@ -316,7 +316,7 @@ se posponga para siempre.
 ### Las ramas del repositorio
 
 `main` es la línea de integración: **todo** está ahí, siempre en verde, y es la rama por defecto.
-Encima de esa misma historia lineal hay cinco ramas que marcan las entregas que alguien iría a
+Encima de esa misma historia lineal hay seis ramas que marcan las entregas que alguien iría a
 buscar sueltas. No son ramas de trabajo paralelo ni se reescribió nada: son marcas.
 
 | Rama | Cierra en | Qué entregó |
@@ -324,13 +324,19 @@ buscar sueltas. No son ramas de trabajo paralelo ni se reescribió nada: son mar
 | `fase-0/plan-y-arquitectura` | `542af20` | Arquitectura, plan y desglose de la fase 0 en subfases |
 | `fase-0/datasets-y-taxonomia` | `1801e6b` | Datasets con sus licencias verificadas y la taxonomía v1 |
 | `fase-0/contrato-v1` | `4df0d75` | 0.3: el contrato de eventos v1 compilando en los tres lenguajes |
+| `fase-0/decisiones-adr` | `3fd5e03` | 0.4: dieciséis ADR y la prueba que sostiene la regla |
 | `fase-1/arnes-de-metricas` | `a70a43d` | Paso 1: las métricas y el reporte, sin un solo video |
 | `fase-1/simulador-hostil` | `e0c9c2d` | Paso 3: el equipo falso con reloj que miente, outbox acotado y red mala |
 
-El criterio es que una rama se justifica cuando hay una pieza que se lee sola. Las subfases 0.1,
-0.2, 0.4, 0.5 y 0.6 no la tienen: los cimientos y la CI **son** el repositorio entero, y los ADR,
-el hardware y las gestiones externas viven en `docs/` y se leen desde `main` sin más. Marcarlas
-habría sido ruido con forma de orden.
+`fase-0/decisiones-adr` marca el corte con el que cerró 0.4, no el registro de decisiones: ahí hay
+dieciséis ADR, y los cuatro que vinieron después —017 a 020, más el refinamiento del 020 que salió
+de escribir el simulador— están en `main`. **Para leer las decisiones, `docs/adr/` en `main`; para
+ver con qué se cerró la subfase, la rama.** Una rama no es el lugar donde vive un ADR, porque un
+ADR se revisa y la rama se queda quieta.
+
+Las subfases que no tienen rama son 0.1, 0.2, 0.5 y 0.6: los cimientos y la CI **son** el
+repositorio entero, y el hardware y las gestiones externas viven en `docs/` y se leen desde `main`
+sin más. Marcarlas habría sido ruido con forma de orden.
 
 De aquí en adelante, un paso que deja una pieza propia se trabaja en su `fase-N/<paso>` y se fusiona
 a `main` al cumplir su criterio de salida; la rama se queda como marca del cierre. Lo demás va
