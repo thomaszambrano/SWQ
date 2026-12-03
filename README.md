@@ -14,6 +14,7 @@ No es una pantalla con alertas. Es un sistema de casos alimentado por un detecto
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Qué se construye y por qué, capa por capa, con las alternativas descartadas |
 | [docs/PLAN.md](docs/PLAN.md) | En qué orden, por fases, hasta el MVP |
 | [docs/PLAN_ML_DETECCION.md](docs/PLAN_ML_DETECCION.md) | Cómo se construye y se mide la parte de ML del detector |
+| [docs/DATASETS.md](docs/DATASETS.md) | Qué dataset es cada uno, qué permite su licencia y el estado de cada solicitud |
 | [docs/ESTADO.md](docs/ESTADO.md) | Dónde vamos hoy y cuál es la siguiente tarea |
 
 Quien llegue nuevo (persona o sesión de Claude Code) debería leer `ESTADO.md` primero y de ahí saltar

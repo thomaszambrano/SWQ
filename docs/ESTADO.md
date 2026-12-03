@@ -68,6 +68,10 @@ en IR, y el conjunto de oro se regraba cuando llegue el equipo.
 | Telemetría a 1 Hz solo alrededor de los eventos | 1,4 millones de filas al día en vez de 7,2 |
 | El arnés de validación se construye antes que el detector | El proyecto anterior nunca se midió contra nada |
 | El MVP se construye sin hardware, con un simulador de equipo | No hay cámara IR ni cabina todavía, y esperar no aporta |
+| Los tipos de Kotlin se generan y **se compilan ya**, en un módulo JVM puro | Sin un Gradle que los compile, "el contrato es igual en tres lenguajes" sería una intención, no un hecho verificado. Sin SDK de Android: la app después sólo lo consume |
+| El conductor **se identifica en el equipo al iniciar turno** | Atribución auditable sin reconocimiento facial, que metería el MVP de lleno en dato biométrico sensible. Corrección manual desde la consola cuando alguien olvide marcar turno |
+| Métrica principal: incidentes por **1.000 km monitoreados**, nunca sin su cobertura | Normalizar sobre el kilometraje total premiaría al vehículo con la cámara tapada |
+| Los datasets públicos sirven para **medir**, no para entrenar lo que se vende | Todos son de licencia académica o de investigación. Ver `DATASETS.md` |
 
 ### Siguiente tarea
 

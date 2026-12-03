@@ -15,7 +15,14 @@ Supuestos vigentes, confirmados en esta sesión:
 
 > Un camión con el equipo instalado detecta un microsueño, pita en cabina, el conductor confirma,
 > el evento llega a la consola aunque la vía no tenga señal, un despachador toma el caso y lo cierra
-> con un motivo, y al final de la semana hay un número de eventos por cada 1.000 km por conductor.
+> con un motivo, y al final de la semana hay un número de **incidentes por cada 1.000 km
+> monitoreados** por conductor, acompañado de su **cobertura de monitoreo**.
+
+La métrica dice *monitoreados* y no *recorridos* por una razón que no es un detalle: si se normaliza
+sobre el kilometraje total, un vehículo con la cámara tapada queda con menos incidentes por kilómetro y
+**sale premiado en el reporte**. Un indicador que recompensa romper el sensor es peor que no tener
+indicador. De la misma regla sale la segunda mitad: una tasa de somnolencia nunca se muestra sin la
+cobertura que la produjo, porque 2 incidentes con 95% de cobertura y 2 con 30% no son el mismo dato.
 
 Lo importante de esa frase: **todo menos "el equipo instalado" se puede construir y verificar antes de tener hardware.**
 Esa es la idea que organiza el plan. La fuente de eventos durante los primeros meses es un **simulador de equipo**
