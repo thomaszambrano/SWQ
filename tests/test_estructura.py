@@ -41,6 +41,93 @@ def test_el_gitignore_sigue_excluyendo_los_secretos() -> None:
     assert not faltan, f"el .gitignore dejó de excluir: {faltan}"
 
 
+# ------------------------------------------------------------- el workspace de TypeScript
+
+LOCKFILE = RAIZ / "pnpm-lock.yaml"
+WORKSPACE = RAIZ / "pnpm-workspace.yaml"
+
+
+def _importers_del_lockfile(lockfile: Path | None = None) -> list[str]:
+    """Las claves de primer nivel bajo `importers:`. Sin pyyaml: son dos niveles de sangría.
+
+    Se lee a mano a propósito. La alternativa es agregar una dependencia de YAML a la raíz
+    para una guarda de estructura, y el formato que se inspecciona es el de pnpm, que esta
+    guarda existe justamente para no dar por supuesto.
+
+    El lockfile trae **dos** documentos YAML —el del propio pnpm y el del workspace—, cada
+    uno con su `importers:`, así que se recorren todos y no sólo el primero.
+    """
+    importers: list[str] = []
+    dentro = False
+    for linea in (lockfile or LOCKFILE).read_text(encoding="utf-8").splitlines():
+        if linea.rstrip() == "importers:":
+            dentro = True
+            continue
+        if linea and not linea.startswith(" "):
+            dentro = False
+            continue
+        if not dentro:
+            continue
+        if linea.startswith("  ") and not linea.startswith("   ") and linea.rstrip().endswith(":"):
+            importers.append(linea.strip().removesuffix(":").strip("'\""))
+    return importers
+
+
+def test_cada_importer_del_lockfile_tiene_su_package_json() -> None:
+    """CI estuvo rojo dos commits por un `importers["console"]` de una carpeta que no existe.
+
+    `pnpm install --frozen-lockfile` se niega cuando el lockfile recuerda un paquete del
+    workspace que ya no está, y el error sale en el trabajo de TypeScript, lejos de donde se
+    originó. Un `pnpm install --lockfile-only` no lo arregla: da el lockfile por actualizado
+    y hace falta `--force` para que pode el importer muerto. Esto lo atrapa en el trabajo de
+    Python, que corre primero y es el que la gente mira.
+    """
+    huerfanos = [
+        importer
+        for importer in _importers_del_lockfile()
+        if importer != "." and not (RAIZ / importer / "package.json").is_file()
+    ]
+    assert not huerfanos, (
+        f"el lockfile recuerda paquetes del workspace que ya no existen: {huerfanos}. "
+        "Se podan con `pnpm install --lockfile-only --force`"
+    )
+
+
+def test_cada_paquete_del_workspace_esta_en_el_lockfile() -> None:
+    """El otro lado: una carpeta listada en `pnpm-workspace.yaml` y ausente del lockfile."""
+    declarados = [
+        linea.strip().removeprefix("-").strip().strip("'\"")
+        for linea in WORKSPACE.read_text(encoding="utf-8").splitlines()
+        if linea.strip().startswith("- ")
+    ]
+    importers = set(_importers_del_lockfile())
+    sin_resolver = [
+        paquete for paquete in declarados if "*" not in paquete and paquete not in importers
+    ]
+    assert not sin_resolver, (
+        f"paquetes del workspace que el lockfile no resolvió: {sin_resolver}. "
+        "Se agregan con `pnpm install --lockfile-only`"
+    )
+
+
+def test_la_guarda_del_lockfile_ve_los_dos_documentos_del_archivo(tmp_path: Path) -> None:
+    """La guarda sólo sirve si lee el documento correcto, y pnpm escribe dos.
+
+    El primero es el del gestor de paquetes y su `importers:` tiene una sola entrada, `.`.
+    Un parser que se quede con el primero da la lista vacía y pasa siempre, que es la peor
+    forma de fallar para una guarda.
+    """
+    lockfile = tmp_path / "pnpm-lock.yaml"
+    lockfile.write_text(
+        "---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n"
+        "\npackages:\n\n  'algo@1.0.0':\n    resolution: {integrity: sha512-xx}\n"
+        "---\nimporters:\n\n  .:\n    devDependencies: {}\n\n  console:\n    {}\n"
+        "\n  contracts/ts:\n    devDependencies: {}\n",
+        encoding="utf-8",
+    )
+    assert _importers_del_lockfile(lockfile) == [".", ".", "console", "contracts/ts"]
+
+
 # ---------------------------------------------------------- los nombres de las pruebas
 
 CARPETAS_DE_PRUEBAS = tuple(
