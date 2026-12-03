@@ -4,3 +4,41 @@ Un archivo por decisión no obvia: contexto, opciones consideradas, decisión y 
 
 Sirven para saber **por qué**, no solo qué. Se numeran y no se borran: una decisión revertida se marca como
 reemplazada por la nueva.
+
+## La regla
+
+**Toda decisión no obvia agrega un ADR, en la misma sesión en que se toma.** Una decisión es no obvia si
+alguien con criterio podría haber elegido otra cosa, o si el motivo no se puede reconstruir leyendo el
+código. Lo que se pierde no es la decisión —esa queda en el código— sino la opción que se descartó y por qué,
+y eso es justo lo que alguien va a querer saber antes de revertirla.
+
+El lugar donde las decisiones se pierden es `ESTADO.md`, que se reescribe cada sesión. Un ADR no se vuelve a
+tocar. `tests/test_adr.py` comprueba que la numeración no tenga huecos, que cada archivo tenga sus cuatro
+secciones, que el índice de abajo esté completo y que no haya referencias a un ADR que no existe.
+
+Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
+
+## Índice
+
+| ADR | Decisión | Fecha |
+|---|---|---|
+| [001](001-el-caso-es-la-unidad-del-producto.md) | El caso, no la alerta, es la unidad del producto | 24 nov 2026 |
+| [002](002-equipo-android-nativo-no-webview.md) | Equipo Android nativo en Kotlin, no WebView | 24 nov 2026 |
+| [003](003-backend-en-python-con-fastapi.md) | Backend en Python con FastAPI, no en TypeScript | 24 nov 2026 |
+| [004](004-postgres-administrado-como-unica-base.md) | Un solo Postgres administrado como base | 24 nov 2026 |
+| [005](005-la-identidad-en-la-ingesta-es-del-equipo.md) | La identidad en la ingesta es del equipo, no del usuario | 24 nov 2026 |
+| [006](006-contrato-de-eventos-con-pydantic-como-fuente.md) | El contrato de eventos tiene a Pydantic como fuente única | 3 dic 2026 |
+| [007](007-telemetria-a-1-hz-solo-alrededor-de-los-eventos.md) | Telemetría a 1 Hz solo alrededor de los eventos | 24 nov 2026 |
+| [008](008-el-arnes-de-validacion-va-antes-que-el-detector.md) | El arnés de validación se construye antes que el detector | 24 nov 2026 |
+| [009](009-metricas-publicas-en-vez-de-un-puntaje-propio.md) | Métricas públicas (PERCLOS, KSS) en vez de un puntaje propio | 24 nov 2026 |
+| [010](010-https-por-lotes-ahora-mqtt-despues.md) | HTTPS por lotes ahora, MQTT cuando haya volumen | 24 nov 2026 |
+| [011](011-sse-desde-ops-api-en-vez-de-suscripcion-a-la-base.md) | Tiempo real por SSE desde ops-api, no por suscripción a la base | 24 nov 2026 |
+| [012](012-el-mvp-se-construye-con-simulador.md) | El MVP se construye con un simulador de equipo, sin esperar hardware | 24 nov 2026 |
+| [013](013-taxonomia-v1-y-tres-contratos-separados.md) | Taxonomía v1: 17 tipos en 6 familias, y tres contratos separados | 3 dic 2026 |
+| [014](014-el-sobre-lleva-shift-id-no-driver-id.md) | El sobre del evento lleva `shift_id`, no `driver_id` | 3 dic 2026 |
+| [015](015-la-licencia-se-verifica-en-los-pesos.md) | La licencia de un modelo se verifica en los pesos, no en el repositorio | 3 dic 2026 |
+| [016](016-incidentes-por-mil-kilometros-monitoreados.md) | Incidentes por 1.000 km monitoreados, nunca sin su cobertura | 3 dic 2026 |
+
+Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
+`ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 son las que salieron al construir el contrato de eventos,
+y son las que más iban a hacer falta: son las que alguien va a querer cuestionar.

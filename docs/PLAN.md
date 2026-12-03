@@ -347,7 +347,20 @@ Las decisiones ya tomadas que entran como ADR iniciales:
 | 011 | SSE desde ops-api en vez de suscripción a la base |
 | 012 | El MVP se construye con simulador, sin esperar hardware |
 
+Y las cuatro que salieron al construir el contrato de eventos en 0.3, que entran con la misma regla:
+
+| ADR | Decisión |
+|---|---|
+| 013 | Taxonomía v1: 17 tipos en 6 familias, y tres contratos separados |
+| 014 | El sobre del evento lleva `shift_id`, no `driver_id` |
+| 015 | La licencia de un modelo se verifica en los pesos, no en el repositorio |
+| 016 | Incidentes por 1.000 km monitoreados, nunca sin su cobertura |
+
 **Criterio de salida:** los doce escritos, y la regla adoptada de que toda decisión no obvia agrega uno.
+
+**Hecho.** Dieciséis ADR, y la regla no quedó declarada en un README: `tests/test_adr.py` comprueba la
+numeración, el formato, el índice y las referencias cruzadas. La lección de 0.2 aplica también a una
+convención de documentación — una regla que nada comprueba dura hasta la primera semana con prisa.
 
 ---
 

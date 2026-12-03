@@ -8,8 +8,9 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 
 ### Dónde vamos
 
-**Fase 0 del plan** (cimientos). **0.3 está hecha:** el contrato de eventos existe, los tres lenguajes
-compilan contra él y las pruebas de conformidad de los tres leen el mismo corpus. Sigue 0.4, los ADR.
+**Fase 0 del plan** (cimientos). **0.3 y 0.4 están hechas:** el contrato de eventos existe, los tres
+lenguajes compilan contra él y las pruebas de conformidad de los tres leen el mismo corpus; y las decisiones
+quedaron registradas en `docs/adr/`. Siguen 0.5 (hardware sobre papel) y 0.6 (las gestiones externas).
 
 ### Hecho el 3 de diciembre
 
@@ -25,6 +26,14 @@ compilan contra él y las pruebas de conformidad de los tres leen el mismo corpu
   Python 163 pruebas, TypeScript 46, Kotlin 6. CI tiene ahora un trabajo por lenguaje y un paso que
   regenera los artefactos y falla si algo quedó desfasado.
 - Toolchain de TypeScript (pnpm 12 + biome 2) y un módulo Gradle de JVM puro con kotlinx.serialization.
+- **Los ADR, subfase 0.4: dieciséis archivos en `docs/adr/`.** Los doce del plan, que eran decisiones ya
+  tomadas y vivían sólo en `ARQUITECTURA.md` y en este archivo, más cuatro que salieron al construir el
+  contrato: la taxonomía de 17 tipos, `shift_id` en vez de `driver_id`, la licencia verificada en los pesos
+  y la métrica por kilómetro monitoreado. Cada uno trae las opciones descartadas y, en la última sección, el
+  costo que ya aceptamos — que es la parte que sirve dentro de seis meses.
+- `tests/test_adr.py`: la regla "toda decisión no obvia agrega un ADR" no quedó declarada en un README. La
+  prueba comprueba numeración sin huecos, las cuatro secciones, el índice completo y que no haya una
+  referencia a un ADR que no existe.
 
 ### El reparto de validación entre los tres lenguajes
 
@@ -132,6 +141,10 @@ en IR, y el conjunto de oro se regraba cuando llegue el equipo.
 
 ### Decisiones tomadas
 
+Esta tabla queda como resumen. **El lugar donde viven las decisiones ahora es [`docs/adr/`](adr/)**, con las
+opciones descartadas y la consecuencia de cada una; este archivo se reescribe cada sesión y un ADR no se
+vuelve a tocar.
+
 | Decisión | Motivo corto |
 |---|---|
 | Backend en FastAPI, no en TypeScript | El detector es Python de todas formas; escribir el contrato dos veces es donde se cuelan los bugs |
@@ -161,15 +174,19 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 | 0.1 Repositorio y estructura | **Hecho** |
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
 | 0.3 **Contrato de eventos v1** | **Hecho y verificado.** Los tres lenguajes compilan contra el mismo contrato y leen el mismo corpus |
-| 0.4 Los doce ADR de las decisiones ya tomadas | Pendiente |
+| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Dieciséis, y una prueba que sostiene la regla |
 | 0.5 Hardware investigado, sin comprar | Pendiente |
 | 0.6 Gestiones externas (datasets, flota) | Pendiente |
 
-Lo inmediato: **0.4, los doce ADR.** Las decisiones de la tabla de arriba viven hoy sólo en este archivo,
-que es el lugar donde se pierden: `ESTADO.md` se reescribe cada sesión y un ADR no se toca más. Hay cuatro
-decisiones nuevas sin ADR que son las que más lo necesitan, porque son las que alguien va a querer
-cuestionar dentro de seis meses: la taxonomía de 17 tipos, `shift_id` en vez de `driver_id`, verificar la
-licencia en los pesos y no en el repositorio, y la métrica por kilómetro monitoreado.
+Lo inmediato: **0.5, el hardware sobre papel.** No es una compra: es fijar los requisitos antes de comparar
+modelos (longitud de onda, iluminador IR, resolución y fps para medir parpadeo, SoC con NPU y delegado
+disponible, rango térmico real de una cabina al sol, alimentación de 12 y 24 V) y, sobre todos ellos, el que
+descarta de entrada a la mayoría de los equipos DMS comerciales: **que dejen instalar nuestra app con
+permisos de servicio en primer plano.** La salida es una tabla con tres candidatos, una elección escrita con
+su motivo y el costo por equipo.
+
+0.6 son trámites que no son código y por eso se olvidan hasta que bloquean; dos de ellos necesitan una
+decisión que no puedo tomar yo (ver abajo).
 
 ### Cómo se trabaja en este repositorio
 
