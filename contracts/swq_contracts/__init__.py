@@ -25,7 +25,7 @@ from .enums import (
     Severity,
     ShiftEndReason,
 )
-from .envelope import SCHEMA_VERSION, Event
+from .envelope import DEVICE_ID_PATTERN, SCHEMA_VERSION, Event
 from .events import (
     PAYLOADS,
     AlertAcknowledged,
@@ -53,6 +53,7 @@ from .ids import new_event_id, timestamp_ms
 from .ingest import UnknownEvent, parse
 
 __all__ = [
+    "DEVICE_ID_PATTERN",
     "PAYLOADS",
     "SCHEMA_VERSION",
     "AcknowledgeMethod",

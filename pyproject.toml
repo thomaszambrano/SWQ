@@ -52,8 +52,10 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 known-first-party = ["swq_contracts", "swq_detector", "swq_platform", "swq_simulator"]
 
 # `conftest` es el módulo hermano de cada prueba, no una dependencia. Se importa así —y no
-# como `tests.conftest`— porque hay dos carpetas `tests/` en el repo (la raíz y la del
-# detector) y ese nombre de paquete resuelve a la que quede primera en `sys.path`.
+# como `tests.conftest`— en las carpetas de pruebas que no son paquete, que son todas menos
+# `platform/tests`: ahí el nombre de paquete resolvería a la que quede primera en
+# `sys.path`. `platform/tests` sí es paquete, por la razón que explica
+# `tests/test_estructura.py`, y adentro los hermanos se importan con `from . import ...`.
 known-local-folder = ["conftest"]
 
 # -----------------------------------------------------------------------------

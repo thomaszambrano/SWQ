@@ -44,6 +44,8 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [020](020-un-outbox-lleno-descarta-por-clase-y-nunca-en-silencio.md) | Un outbox lleno descarta por clase, y nunca en silencio | 3 dic 2026 |
 | [021](021-el-banco-importa-al-equipo-nunca-al-reves.md) | El banco importa al equipo simulado, y el equipo no sabe que lo están midiendo | 3 dic 2026 |
 | [022](022-el-etiquetador-marca-lo-observado-no-lo-inferido.md) | El etiquetador marca lo observado; lo inferido entra por otra puerta | 3 dic 2026 |
+| [023](023-el-sobre-en-columnas-el-payload-en-jsonb.md) | El sobre en columnas, el payload en `jsonb`, y lo que la consola filtra en columnas generadas | 4 dic 2026 |
+| [024](024-la-base-impone-la-procedencia-no-el-codigo.md) | La procedencia la impone la base: la consola no puede insertar un evento | 4 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -56,4 +58,7 @@ decidir qué descarta cuando lo que sobra son eventos. El 021 salió de conectar
 008 y el simulador del 012— y es la decisión de en qué dirección va la dependencia entre quien mide y quien
 es medido. El 022 salió de escribir el criterio de etiquetado: tres de los cuatro tipos de episodio de
 referencia no son cosas que alguien vea, sino conclusiones, y marcarlas a ojo hubiera puesto la intuición
-del etiquetador debajo de todas las cifras.
+del etiquetador debajo de todas las cifras. El 023 y el 024 salieron de escribir el esquema de datos: el
+primero decide dónde vive la parte del evento que cambia entre los diecisiete tipos, y el segundo convierte
+la procedencia del 012 —que hasta ahora era una columna y disciplina— en permisos de Postgres que no dependen
+de que el código se porte bien.

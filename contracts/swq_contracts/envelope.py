@@ -24,6 +24,11 @@ from .events import EventPayload
 
 SCHEMA_VERSION: Literal["1.0"] = "1.0"
 
+DEVICE_ID_PATTERN = r"^dev_[0-9a-f]{16}$"
+"""La forma del identificador de equipo. Con nombre porque no la usa sólo el sobre: el
+esquema del servidor la repite como restricción de la tabla `devices`, y escrita dos veces
+se desincroniza."""
+
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 
 
@@ -37,7 +42,7 @@ class Event(BaseModel):
     event_id: UUID
     """Llave de idempotencia. El servidor puede recibirlo diez veces y guardarlo una."""
 
-    device_id: str = Field(pattern=r"^dev_[0-9a-f]{16}$")
+    device_id: str = Field(pattern=DEVICE_ID_PATTERN)
     """Quién lo produjo. En el servidor NUNCA se toma de acá: sale de la credencial, y
     este campo se compara contra ella. Viaja en el payload sólo para poder auditar un
     equipo que afirma ser otro."""
