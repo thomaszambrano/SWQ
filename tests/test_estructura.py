@@ -142,35 +142,61 @@ def _modulos_de_prueba() -> list[Path]:
         archivo
         for carpeta in CARPETAS_DE_PRUEBAS
         for archivo in sorted(carpeta.glob("*.py"))
-        if archivo.name != "conftest.py"
+        if archivo.name != "__init__.py"
     ]
 
 
+def _nombre_importable(archivo: Path) -> str:
+    """El nombre con el que Python va a importar ese archivo.
+
+    Es el mismo cálculo que hacen pytest y mypy: se sube mientras haya `__init__.py`, y lo
+    recorrido se vuelve el camino con puntos. Un `tests/` sin `__init__.py` deja a su
+    `conftest.py` llamándose `conftest`; uno con `__init__.py`, `tests.conftest`.
+    """
+    partes = [archivo.stem]
+    carpeta = archivo.parent
+    while (carpeta / "__init__.py").is_file():
+        partes.insert(0, carpeta.name)
+        carpeta = carpeta.parent
+    return ".".join(partes)
+
+
 def test_ningun_modulo_de_prueba_se_llama_igual_que_otro() -> None:
-    """Dos `test_x.py` en dos carpetas `tests/` sin `__init__.py` se tapan entre sí.
+    """Dos módulos de prueba con el mismo nombre importable se tapan entre sí.
 
     pytest importa cada prueba por su nombre de módulo, así que `detector/tests/test_x.py` y
-    `contracts/tests/test_x.py` compiten por el nombre `test_x`: la segunda se cae con un
+    `contracts/tests/test_x.py` competirían por el nombre `test_x`: la segunda se cae con un
     error de importación, o —peor, según el orden— una de las dos simplemente no corre y la
-    suite sigue en verde. Las carpetas no llevan `__init__.py` a propósito (hacerlas paquetes
-    obliga a nombrarlas distinto o a ponerles raíz), así que la regla se comprueba acá.
+    suite sigue en verde.
+
+    Esto incluye los `conftest.py`, y ahí la regla se cobra de otra forma: mypy no tolera
+    dos módulos llamados igual y **detiene la verificación de tipos del repositorio entero**
+    cuando los encuentra. Por eso `platform/tests/` es un paquete y las demás carpetas de
+    pruebas no: su `conftest` se llama `tests.conftest` y no choca con el del detector. No
+    es una inconsistencia que convenga "arreglar" igualando las carpetas; igualarlas vuelve
+    a poner dos `conftest` en la misma bolsa.
     """
     por_nombre: dict[str, list[str]] = {}
     for archivo in _modulos_de_prueba():
-        por_nombre.setdefault(archivo.stem, []).append(str(archivo.relative_to(RAIZ)))
+        por_nombre.setdefault(_nombre_importable(archivo), []).append(
+            str(archivo.relative_to(RAIZ))
+        )
     repetidos = {nombre: rutas for nombre, rutas in por_nombre.items() if len(rutas) > 1}
     assert not repetidos, f"módulos de prueba con el mismo nombre: {repetidos}"
 
 
-def test_las_carpetas_de_pruebas_no_son_paquetes() -> None:
-    """Si una se vuelve paquete, `conftest` deja de ser el módulo hermano y los imports mienten.
+def test_un_paquete_de_pruebas_importa_a_sus_hermanos_por_lo_relativo() -> None:
+    """La contracara de volver paquete una carpeta de pruebas.
 
-    Es el otro lado de la regla de arriba, y la razón por la que `pyproject.toml` declara
-    `conftest` como carpeta local para ruff.
+    Adentro de un paquete, `import filas` no encuentra nada: el módulo es `tests.filas`. El
+    error aparece al correr, no al escribir, así que se comprueba acá.
     """
-    paquetes = [
-        str(carpeta.relative_to(RAIZ))
-        for carpeta in CARPETAS_DE_PRUEBAS
-        if (carpeta / "__init__.py").is_file()
-    ]
-    assert not paquetes, f"carpetas de pruebas convertidas en paquete: {paquetes}"
+    sueltos: list[str] = []
+    for archivo in _modulos_de_prueba():
+        if not (archivo.parent / "__init__.py").is_file():
+            continue
+        hermanos = {otro.stem for otro in archivo.parent.glob("*.py")} - {archivo.stem}
+        for hermano in hermanos:
+            if f"\nimport {hermano}\n" in archivo.read_text(encoding="utf-8"):
+                sueltos.append(f"{archivo.relative_to(RAIZ)}: import {hermano}")
+    assert not sueltos, f"imports absolutos de un hermano dentro de un paquete: {sueltos}"

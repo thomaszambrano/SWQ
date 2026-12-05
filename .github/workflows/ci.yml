@@ -46,6 +46,28 @@ jobs:
   python:
     name: Python — lint, tipos y pruebas
     runs-on: ubuntu-latest
+
+    # Las pruebas del esquema corren contra un Postgres de verdad porque lo que prueban
+    # —columnas generadas, particiones, triggers, permisos por columna— no existe en
+    # ningún sustituto. Si este servicio no arranca, `platform/tests/conftest.py` levanta
+    # un clúster propio con `initdb` antes que saltarse las pruebas; lo que no hace nunca
+    # es dejarlas sin correr. Que acá venga del servicio lo verifica
+    # `platform/tests/test_entorno.py`.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      SWQ_DATABASE_SUPERUSER_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
     steps:
       - uses: actions/checkout@v7
 

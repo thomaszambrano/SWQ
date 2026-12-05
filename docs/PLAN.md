@@ -485,10 +485,21 @@ contra ese número en minutos, no probándolo en una carretera.
 
 ### Fase 2 — Plataforma y simulador · 2 a 3 semanas
 
-- Esquema de datos completo (`ARQUITECTURA.md` §6) con migraciones Alembic: dispositivos, vehículos, conductores,
-  turnos, viajes, telemetría particionada, eventos, casos, auditoría, salud.
+- **Esquema de datos completo** con migraciones Alembic: equipos, vehículos, conductores, turnos, viajes,
+  telemetría particionada, eventos, tipos de evento, eventos desconocidos, casos, bitácora del caso, salud
+  de equipo y outbox. **Hecho el 4 de diciembre:** catorce tablas en `platform/swq_platform/db/`, dos
+  migraciones y 54 pruebas contra un Postgres de verdad, no contra un sustituto. El sobre del evento va en
+  columnas con sus restricciones, el payload entero en `jsonb`, y las cinco cifras que la consola filtra en
+  columnas generadas que no se pueden escribir (ADR 023). `events` no está particionada a propósito: en
+  Postgres, particionar por fecha y tener `event_id` único son incompatibles, y la idempotencia no es
+  negociable. Los grants por columna y los triggers de append-only quedaron acá y no en la ingesta, con su
+  propia prueba de totalidad (ADR 024).
+  La lista de `kind` de `ARQUITECTURA.md` §6 quedó vieja —es anterior al ADR 013 y todavía nombra
+  `microsleep`, `yawn`, `head_nod` y `phone_use`—, así que el esquema sigue al contrato y no a ese párrafo.
+  `telemetry_samples` se crea particionada y vacía: en el contrato v1 nadie la produce todavía, y el
+  denominador de kilómetros sale de `odometer_sample`.
 - **ingest-api** sobre el `shared/` rescatado del backend de Arriero: factory de app, middleware de request id,
-  manejadores de error, configuración perezosa, roles de Postgres con grants por columna.
+  manejadores de error, configuración perezosa.
 - Identidad de equipo con credencial propia y token corto. Se va para siempre la llave pública compartida.
 - Ingesta **idempotente** por la llave del evento, con detección de huecos en la secuencia del equipo.
 - **Simulador de equipo**: cliente que reproduce un clip del arnés, genera eventos reales del contrato, mantiene

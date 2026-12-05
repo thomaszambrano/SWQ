@@ -4,7 +4,7 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 
 ---
 
-## Última actualización: 3 de diciembre de 2026
+## Última actualización: 4 de diciembre de 2026
 
 ### Dónde vamos
 
@@ -14,7 +14,63 @@ el hardware está investigado y elegido sobre papel en `docs/HARDWARE.md`. Queda
 externos y necesita dos decisiones que no puedo tomar yo.
 
 Como 0.6 depende de gestiones externas y no de código, **la fase 1 ya empezó**: el arnés de validación del
-ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el reporte.
+ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el reporte. De la fase 1 queda
+abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**,
+por su primer paso: el esquema de datos.
+
+### Hecho el 4 de diciembre
+
+**El esquema de datos, primer paso de la fase 2.** Catorce tablas en `platform/swq_platform/db/`, dos
+migraciones de Alembic y 54 pruebas contra un Postgres de verdad. Son 593 pruebas en el repositorio.
+
+Lo que se decidió, que es la parte que importa:
+
+- **Tres cosas con tres ciclos de vida.** El evento es inmutable y se guarda para siempre; el caso es lo
+  que alguien atiende y cambia de estado; la telemetría es cruda, voluminosa y de retención corta. El
+  sistema anterior tenía las tres aplastadas en una tabla de posiciones y un log de estados, y por eso no
+  se podía ni auditar un evento ni borrar telemetría vieja sin tocar lo demás.
+- **El sobre en columnas, el payload en `jsonb`, y lo que la consola filtra en columnas generadas**
+  (ADR 023). Los diecisiete tipos del contrato comparten el sobre y no comparten nada más. Las cinco cifras
+  por las que la consola filtra —`duration_ms`, `confidence`, `speed_kmh`, `odometer_km`, `perclos`— son
+  columnas generadas y persistidas que leen el payload: son indexables y **no se pueden escribir**, así que
+  no pueden desviarse de la evidencia. Esa desviación es exactamente la falla del sistema anterior, donde
+  la mitad del dato vivía en un campo de texto y la otra mitad en columnas que la ingesta llenaba a mano.
+- **`events` no está particionada**, aunque sea la tabla que más va a crecer. Postgres no permite una llave
+  única que no incluya la columna de partición, y había que elegir entre particionar por fecha y que
+  `event_id` sea único. La idempotencia no es negociable: sin ella, un reintento del equipo tras una pérdida
+  de red es un evento de fatiga contado dos veces. `telemetry_samples` sí está particionada por rango,
+  porque ahí no hay nada que deduplicar.
+- **La procedencia la impone la base, no el código** (ADR 024). El ADR 012 decía que ningún número del
+  simulador cuenta como resultado y que la procedencia es obligatoria; hasta ayer eso era una columna y la
+  disciplina de quien escribe el código. Ahora son dos roles de Postgres con permisos por columna:
+  `swq_console` **no tiene `insert` en `events`** —ni una fila—, `swq_ingest` no tiene ningún permiso sobre
+  `cases`, la ingesta puede cerrar un turno pero no reasignarlo, y la consola puede asignar un conductor
+  pero no mover `opened_at`. Encima, dos triggers de append-only sobre `events` y `case_activities` que
+  rechazan todo `update` y todo `delete`, redundantes con los permisos a propósito: un permiso protege de
+  lo que hace el servicio, no de lo que hace alguien con una sesión de superusuario.
+- **Dos pruebas de totalidad, que son el mecanismo y no un adorno.** Una compara los tipos de evento de la
+  base contra `PAYLOADS` del contrato; la otra recorre cada combinación de rol, tabla y acción y falla si
+  **sobra** un permiso. La primera obliga a escribir una migración cuando el contrato gane un tipo; la
+  segunda atrapa el `grant` de más que alguien agregue sobre una tabla nueva, sin que nadie tenga que
+  acordarse de actualizar la prueba.
+
+Y lo que las pruebas del esquema **no** hacen: saltarse. Si el entorno no trae un DSN,
+`platform/tests/conftest.py` levanta un clúster propio con `initdb` —no hace falta Docker— y si tampoco
+puede, falla. Un `skip` en un log verde no se distingue de un `pass`, y nada de lo que se está probando
+—columnas generadas, particiones, triggers, permisos por columna— existe en un sustituto como SQLite: una
+prueba contra SQLite diría que todo está bien sobre un esquema que no es el que se despliega. CI ahora
+levanta un servicio de `postgres:18`, y `platform/tests/test_entorno.py` verifica que el DSN del servicio
+llegó al entorno, porque si no llegara las pruebas estarían corriendo contra el clúster de repuesto sin
+que nadie lo notara.
+
+Dos cosas quedan anotadas donde van a confundir a alguien:
+
+- **`ARQUITECTURA.md` §6 tiene la lista de `kind` vieja** — es anterior al ADR 013 y todavía nombra
+  `microsleep`, `yawn`, `head_nod` y `phone_use`. El esquema sigue al contrato, no a §6.
+- **`telemetry_samples` se crea particionada y vacía.** El contrato v1 no tiene ningún productor de
+  muestras de telemetría; el denominador de kilómetros sale de `odometer_sample`. La tabla existe porque
+  la retención y las particiones son decisiones de esquema y es más barato tomarlas ahora que con datos
+  adentro.
 
 ### Hecho el 3 de diciembre
 
@@ -378,6 +434,17 @@ Lo que todavía **no** mide: nada real, porque no hay un solo clip anotado en el
 que salga del simulador cuenta como resultado de detección, que es para lo que el arnés exige declarar la
 `Procedencia`.
 
+Y como los dos pasos que quedan de la fase 1 dependen de clips y de una segunda persona, **la fase 2 ya
+arrancó** por donde no depende de nadie:
+
+| Paso de la fase 2 | Estado |
+|---|---|
+| Esquema de datos con migraciones | **Hecho.** Catorce tablas, dos migraciones, 54 pruebas contra Postgres; ADR 023 y 024 |
+| API de ingesta sobre el andamiaje de `shared/` | Lo siguiente. Fábrica de la aplicación, identificador de petición, manejadores de error, configuración perezosa |
+| Identidad del equipo: credencial propia y token corto | Es la puerta que los permisos de la base **no** cierran (ADR 024): un servicio comprometido todavía puede escribir como si fuera un equipo |
+| Ingesta idempotente con detección de huecos de `seq` | La llave de idempotencia ya existe en el esquema; falta el camino que la usa |
+| Cliente de envío del simulador, y la prueba de modo avión en CI | El simulador ya produce los eventos; falta que los entregue por HTTP |
+
 ### Cómo se trabaja en este repositorio
 
 ```
@@ -390,6 +457,12 @@ uv run ruff check . && uv run mypy
 
 Sin `install-hooks`, la prueba de la guarda de secretos se salta en local, avisando. En CI no se salta
 nunca: ahí falla.
+
+Las pruebas del esquema necesitan Postgres y no necesitan que lo tengas corriendo: si el entorno no trae
+`SWQ_DATABASE_SUPERUSER_URL`, levantan un clúster propio con `initdb` y lo apagan al terminar. Hace falta
+Postgres instalado, no en el PATH: `initdb` y `pg_ctl` no quedan en el PATH en ninguna instalación habitual,
+así que `platform/swq_platform/postgres.py` los busca en las cuatro rutas de siempre (el instalador de macOS,
+los dos homebrew y Debian). Si no hay ni DSN ni binarios, esas pruebas **fallan**, no se saltan.
 
 Python se fija en 3.13 con `.python-version`, y uv lo descarga solo. mypy corre en **estricto** desde el
 primer día: activarlo después nunca pasa, porque cuando ya hay código el costo de ponerlo en verde hace que

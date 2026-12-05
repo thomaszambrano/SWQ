@@ -1,0 +1,320 @@
+"""Los permisos, probados conectándose como cada servicio.
+
+Un grant que nadie ejercita es una suposición. Estas pruebas crean un usuario de login por
+rol, se conectan con él y hacen lo que el servicio haría —y lo que no debería poder hacer—,
+porque la única manera de saber si `grant update (ended_at) on shifts` dice lo que uno cree
+es intentar el `update` de la otra columna.
+
+La prueba larga es la de totalidad: recorre la política de `db/permisos.py` y la compara
+contra `has_table_privilege` para cada combinación de rol, tabla y acción. Lo que verifica
+no es que lo concedido esté concedido —eso sería circular— sino que **nada más** lo esté.
+Un grant de sobra, agregado después sobre una tabla nueva o por un copiado y pegado, hace
+fallar esta prueba sin que nadie tenga que acordarse de actualizarla.
+"""
+
+from collections.abc import Callable, Iterator
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from alembic.script import ScriptDirectory
+from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ProgrammingError
+
+from swq_platform.db.dsn import para_sqlalchemy
+from swq_platform.db.migrar import configuracion
+from swq_platform.db.permisos import (
+    COLUMNAS_ACTUALIZABLES,
+    COLUMNAS_INSERTABLES,
+    CONSOLA,
+    INGESTA,
+    PERMISOS,
+    ROLES,
+)
+
+from . import filas
+
+ACCIONES = ("select", "insert", "update", "delete")
+CLAVE = "prueba"
+REVISION_DE_PERMISOS = "0002"
+
+Como = Callable[[str], Connection]
+
+
+@pytest.fixture
+def como(motor: Engine, dsn: str) -> Iterator[Como]:
+    """Una fábrica de conexiones: `como(INGESTA)` devuelve una conexión con ese rol.
+
+    Los usuarios de login se crean acá y no en la migración: una clave en una migración es
+    una clave en el repositorio.
+    """
+    abiertos: list[Engine] = []
+    with motor.begin() as administrador:
+        for rol in ROLES:
+            administrador.execute(
+                text(f"create role u_{rol} login password '{CLAVE}' in role {rol}")
+            )
+
+    def conexion(rol: str) -> Connection:
+        url = make_url(para_sqlalchemy(dsn)).set(username=f"u_{rol}", password=CLAVE)
+        creado = create_engine(url, isolation_level="AUTOCOMMIT")
+        abiertos.append(creado)
+        return creado.connect()
+
+    yield conexion
+
+    for creado in abiertos:
+        creado.dispose()
+    with motor.begin() as administrador:
+        for rol in ROLES:
+            administrador.execute(text(f"drop role if exists u_{rol}"))
+
+
+@pytest.fixture
+def sembrada(motor: Engine) -> None:
+    """Un equipo, un turno, un caso y un evento ya guardados."""
+    with motor.begin() as conexion:
+        filas.equipo(conexion)
+        filas.turno(conexion)
+        filas.caso(conexion)
+        filas.evento(conexion, seq=1)
+
+
+def _niega(conexion: Connection, sql: str, **parametros: Any) -> None:
+    with pytest.raises(ProgrammingError) as fallo:
+        conexion.execute(text(sql), parametros or None)
+    assert "permission denied" in str(fallo.value)
+
+
+# -------------------------------------------------------------------- totalidad
+
+
+def test_la_migracion_y_la_politica_dicen_lo_mismo() -> None:
+    """La migración tiene su propia copia congelada de la política, a propósito. Esta
+    prueba es el precio de congelarla: el día que cambie `db/permisos.py` sin que haya una
+    migración nueva, falla acá y no en la base de un cliente."""
+    guion = ScriptDirectory.from_config(configuracion())
+    congelado = guion.get_revision(REVISION_DE_PERMISOS).module
+    assert congelado.PERMISOS == PERMISOS
+    assert congelado.COLUMNAS_ACTUALIZABLES == COLUMNAS_ACTUALIZABLES
+    assert congelado.COLUMNAS_INSERTABLES == COLUMNAS_INSERTABLES
+
+
+def test_los_permisos_concedidos_son_exactamente_los_declarados(motor: Engine) -> None:
+    """Para cada rol, tabla y acción: concedido si y sólo si la política lo dice."""
+    sobrantes: list[str] = []
+    faltantes: list[str] = []
+    with motor.connect() as conexion:
+        for rol in ROLES:
+            declarado = PERMISOS[rol]
+            for tabla in _tablas(conexion):
+                for accion in ACCIONES:
+                    espera = accion in declarado.get(tabla, ()) and not _por_columna(
+                        rol, tabla, accion
+                    )
+                    tiene = bool(
+                        conexion.execute(
+                            text("select has_table_privilege(:r, :t, :a)"),
+                            {"r": rol, "t": tabla, "a": accion},
+                        ).scalar()
+                    )
+                    if tiene and not espera:
+                        sobrantes.append(f"{rol} {accion} {tabla}")
+                    if espera and not tiene:
+                        faltantes.append(f"{rol} {accion} {tabla}")
+    assert sobrantes == [], f"permisos de sobra: {sobrantes}"
+    assert faltantes == [], f"permisos que faltan: {faltantes}"
+
+
+def test_los_permisos_por_columna_son_exactamente_los_declarados(motor: Engine) -> None:
+    """Y las demás columnas de esas tablas, no."""
+    with motor.connect() as conexion:
+        for (rol, tabla), columnas in COLUMNAS_ACTUALIZABLES.items():
+            _comparar_columnas(conexion, rol, tabla, columnas, "update")
+        for (rol, tabla), columnas in COLUMNAS_INSERTABLES.items():
+            _comparar_columnas(conexion, rol, tabla, columnas, "insert")
+
+
+def test_nadie_mas_tiene_permisos_sobre_el_esquema(motor: Engine) -> None:
+    """`public` podía crear objetos en el esquema `public`, y todo rol nuevo hereda lo que
+    se le concedió a `public`. La migración lo revoca; esto lo verifica."""
+    with motor.connect() as conexion:
+        puede = conexion.execute(
+            text("select has_schema_privilege('public', 'public', 'create')")
+        ).scalar()
+    assert puede is False
+
+
+def _tablas(conexion: Connection) -> list[str]:
+    return sorted(
+        conexion.execute(
+            text(
+                "select table_name from information_schema.tables "
+                "where table_schema = 'public' and table_type = 'BASE TABLE' "
+                "and table_name <> 'alembic_version' "
+                "and table_name not like 'telemetry\\_samples\\_%'"
+            )
+        ).scalars()
+    )
+
+
+def _por_columna(rol: str, tabla: str, accion: str) -> bool:
+    if accion == "update":
+        return (rol, tabla) in COLUMNAS_ACTUALIZABLES
+    if accion == "insert":
+        return (rol, tabla) in COLUMNAS_INSERTABLES
+    return False
+
+
+def _comparar_columnas(
+    conexion: Connection, rol: str, tabla: str, columnas: tuple[str, ...], accion: str
+) -> None:
+    todas = conexion.execute(
+        text(
+            "select column_name from information_schema.columns "
+            "where table_schema = 'public' and table_name = :t"
+        ),
+        {"t": tabla},
+    ).scalars()
+    for columna in todas:
+        tiene = bool(
+            conexion.execute(
+                text("select has_column_privilege(:r, :t, :c, :a)"),
+                {"r": rol, "t": tabla, "c": columna, "a": accion},
+            ).scalar()
+        )
+        assert tiene == (columna in columnas), f"{rol} {accion} {tabla}.{columna}"
+
+
+# ----------------------------------------------------------------- la ingesta
+
+
+def test_la_ingesta_puede_guardar_un_evento(como: Como, sembrada: None) -> None:
+    with como(INGESTA) as conexion:
+        filas.evento(conexion, seq=2)
+        assert conexion.execute(text("select count(*) from events")).scalar() == 2
+
+
+def test_la_ingesta_puede_devolver_lo_que_acaba_de_guardar(como: Como, sembrada: None) -> None:
+    """`insert ... returning` necesita `select` sobre las columnas devueltas. La ingesta
+    tiene `select` en `events` por esto, y no porque lea eventos."""
+    with como(INGESTA) as conexion:
+        identificador = uuid4()
+        filas.evento(conexion, event_id=identificador, seq=2)
+        devuelto = conexion.execute(
+            text("select event_id from events where event_id = :i"), {"i": identificador}
+        ).scalar()
+        assert devuelto == identificador
+
+
+def test_la_ingesta_no_ve_los_casos(como: Como, sembrada: None) -> None:
+    """Un caso es trabajo de personas. El puente entre un evento y un caso lo cruza el
+    `outbox`, no un `insert` de la ingesta."""
+    with como(INGESTA) as conexion:
+        _niega(conexion, "select count(*) from cases")
+
+
+def test_la_ingesta_puede_cerrar_un_turno(como: Como, sembrada: None) -> None:
+    with como(INGESTA) as conexion:
+        conexion.execute(text("update shifts set ended_at = now(), end_reason = 'manual'"))
+
+
+def test_la_ingesta_no_puede_reasignar_un_turno(como: Como, sembrada: None) -> None:
+    """El permiso por columna que justifica todo el mecanismo: un equipo mal configurado
+    —o comprometido— no puede reescribir de quién es un turno ajeno."""
+    with como(INGESTA) as conexion:
+        _niega(conexion, "update shifts set driver_id = null")
+
+
+def test_la_ingesta_no_puede_borrar_telemetria(como: Como, sembrada: None) -> None:
+    """La retención la corre un trabajo aparte, soltando particiones enteras. Si la ingesta
+    pudiera borrar filas, un bug de reintentos borraría el denominador de los kilómetros."""
+    with como(INGESTA) as conexion:
+        _niega(conexion, "delete from telemetry_samples")
+
+
+def test_la_ingesta_guarda_telemetria_por_la_tabla_padre(como: Como, sembrada: None) -> None:
+    with como(INGESTA) as conexion:
+        filas.telemetria(conexion, "2027-01-10T00:00:00+00:00")
+
+
+def test_la_ingesta_tampoco_lee_la_telemetria_que_escribe(como: Como, sembrada: None) -> None:
+    """Es de un solo sentido a propósito: la ingesta escribe telemetría y la consola la
+    lee. Una ingesta que pudiera leerla sería una ingesta desde la que se puede reconstruir
+    el recorrido de un conductor."""
+    with como(INGESTA) as conexion:
+        _niega(conexion, "select count(*) from telemetry_samples")
+
+
+# ----------------------------------------------------------------- la consola
+
+
+def test_la_consola_no_puede_inventar_un_evento(como: Como, sembrada: None) -> None:
+    """El ADR 012 convertido en permiso de Postgres.
+
+    Si la consola pudiera insertar en `events`, una detección dejaría de ser evidencia de
+    algo que pasó y pasaría a ser evidencia de que alguien con la consola abierta dijo que
+    pasó. La procedencia no se sostiene con una columna si cualquiera puede llenarla.
+    """
+    with como(CONSOLA) as conexion:
+        _niega(
+            conexion,
+            "insert into events (event_id, device_id, seq, schema_version, occurred_at, "
+            "uptime_ms, detector_version, thresholds_version, kind, family, severity, "
+            "payload) values (:e, :d, 9, '1.0', :t, 1, '0.1.0', '0.1.0', 'heartbeat', "
+            "'health', 'info', '{\"kind\": \"heartbeat\"}'::jsonb)",
+            e=uuid4(),
+            d=filas.EQUIPO,
+            t=filas.AHORA,
+        )
+
+
+def test_la_consola_lee_los_eventos(como: Como, sembrada: None) -> None:
+    with como(CONSOLA) as conexion:
+        assert conexion.execute(text("select count(*) from events")).scalar() == 1
+
+
+def test_la_consola_lee_una_particion_por_su_nombre(como: Como, sembrada: None) -> None:
+    """Postgres verifica el permiso sobre la tabla que nombra la consulta, así que leer un
+    mes por su partición necesita el grant sobre esa partición y no sólo sobre la padre.
+    Por eso la migración recorre el catálogo."""
+    with como(CONSOLA) as conexion:
+        assert (
+            conexion.execute(text("select count(*) from telemetry_samples_2027m01")).scalar() == 0
+        )
+
+
+def test_la_consola_atiende_un_caso(como: Como, sembrada: None) -> None:
+    with como(CONSOLA) as conexion:
+        conexion.execute(text("update cases set state = 'assigned', assigned_to = 'ana'"))
+        conexion.execute(
+            text(
+                "insert into case_activities (case_id, action, actor) "
+                "select id, 'assigned', 'ana' from cases"
+            )
+        )
+
+
+def test_la_consola_no_puede_mover_la_apertura_de_un_caso(como: Como, sembrada: None) -> None:
+    """`opened_at` es cuándo ocurrió el hecho, no cuándo alguien lo miró. Si se pudiera
+    editar, el tiempo de respuesta sería un número que la consola elige."""
+    with como(CONSOLA) as conexion:
+        _niega(conexion, "update cases set opened_at = now()")
+
+
+def test_la_consola_asigna_el_conductor_de_un_turno(como: Como, sembrada: None) -> None:
+    """La contracara del permiso de la ingesta: la asignación es trabajo de la consola."""
+    with como(CONSOLA) as conexion:
+        conexion.execute(text("update shifts set driver_ref = 'CC-9'"))
+
+
+def test_la_consola_no_puede_cerrar_un_turno(como: Como, sembrada: None) -> None:
+    with como(CONSOLA) as conexion:
+        _niega(conexion, "update shifts set ended_at = now()")
+
+
+def test_ningun_servicio_puede_borrar_un_evento(como: Como, sembrada: None) -> None:
+    for rol in ROLES:
+        with como(rol) as conexion:
+            _niega(conexion, "delete from events")
