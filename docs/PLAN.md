@@ -466,6 +466,13 @@ La inversión de orden respecto al proyecto anterior. **El arnés antes que el d
   distribuye, y lo prohíbe en el producto. Lo que se embarca sale de la fase 2.
 - **Datos**: MRL Eye y UTA-RLDD descargados; NTHU-DDD y DMD cuando aprueben; más grabaciones propias con webcam
   y en carro, incluyendo de noche, con gafas y con la cámara mal puesta a propósito.
+- **Protocolo de grabación propia escrito** (`docs/GRABACION.md`). **Hecho el 5 de diciembre.** Seis clips de
+  webcam con su guion, el frame rate constante como requisito —con frame rate variable la conversión de
+  milisegundos a cuadros miente, y miente más cuanto más avanza el clip—, 30 fps como piso porque por debajo
+  un parpadeo son dos cuadros, y la planilla KSS para el único caso en que un clip propio puede traer
+  somnolencia de referencia: grabarse de verdad cansado y responderla durante la grabación. Lo que estos
+  clips **no** pueden sostener es una tasa de somnolencia: un cierre actuado es un cierre, un nivel actuado
+  no es nada.
 - **Criterio de etiquetado escrito** (`docs/ETIQUETADO.md`): qué es un cierre y dónde empieza, qué no se
   marca, el formato de la hoja de marcas, los casos difíciles resueltos de antemano y el protocolo de doble
   etiquetado. **Hecho el 3 de diciembre.** La decisión de fondo es el ADR 022: el etiquetador marca tramos
