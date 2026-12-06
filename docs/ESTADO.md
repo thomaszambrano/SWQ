@@ -472,6 +472,21 @@ se posponga para siempre.
 sincroniza sólo el grupo `dev` y desinstala pydantic y los cuatro paquetes del workspace. Siempre
 `--all-packages`, que es lo que corre CI.
 
+**En macOS, `uv run python -m swq_contracts.schema` falla con `ModuleNotFoundError`, y no es culpa del
+proyecto.** `uv run` le pone la bandera `hidden` de macOS a los `.pth` de `site-packages`, y Python 3.13.12
+dejó de procesar los `.pth` marcados como ocultos (`Skipping hidden .pth file`, visible con `python -v`).
+Resultado: los cuatro paquetes del workspace, que están instalados en modo editable, desaparecen del
+`sys.path`. `chflags nohidden` lo arregla hasta el siguiente `uv run`, que lo vuelve a marcar. La salida es
+pasar la ruta a mano:
+
+```bash
+PYTHONPATH=contracts:detector:platform:simulator uv run python -m swq_contracts.schema
+```
+
+`pytest`, `ruff` y `mypy` no se enteran: `pyproject.toml` les declara `pythonpath`. Y CI tampoco, porque
+`UF_HIDDEN` no existe en Linux — así que esto rompe sólo en la máquina de quien desarrolla, que es la peor
+forma de romperse. Versiones donde se vio: uv 0.11.3 y CPython 3.13.12.
+
 `main` está protegida y **no acepta push directo**: los cuatro trabajos de CI son checks requeridos, el
 historial tiene que ser lineal y la regla vale también para el administrador. Todo entra por pull request,
 incluso un cambio de una línea. Es la única forma de que "CI en verde" signifique algo en la rama que todo
@@ -522,11 +537,18 @@ directo a `main`.
       verdad usan los conductores de la flota que se consiga. Criterio: >50% y <20% (ver `HARDWARE.md` §5).
 - [ ] Pedir cotización a un vendedor comercial de datasets DMS, para tener el precio de la vía limpia.
 - [ ] Conseguir una flota o un vehículo con conductor para grabar (se necesita en la fase 6).
+- [ ] **Grabar los seis clips de webcam.** El protocolo está escrito desde el 5 de diciembre en
+      `docs/GRABACION.md`: qué cumple cada clip, el comando de `ffmpeg` que da frame rate constante, el
+      guion de los seis y dónde van los archivos. Son unos veinte minutos de grabación y desbloquean el
+      paso 4 de la fase 1. Sirven para la geometría y para CI, **no** para afirmar una tasa de somnolencia.
 - [ ] **Decidir quién es el segundo etiquetador.** El criterio ya está escrito (`docs/ETIQUETADO.md`) y la
       cuenta del acuerdo lleva semanas hecha; lo que falta es una segunda persona que marque los mismos
       clips sin hablar con la primera. Es lo único que puede sacar la tolerancia del ADR 019 de estar
-      elegida a ojo.
+      elegida a ojo. Ojo con una trampa: **quien actuó los cierres no puede ser uno de los dos
+      etiquetadores de su propio clip**, porque sabe dónde están. Para esa medición conviene más bajar
+      UTA-RLDD, que es somnolencia real y de descarga directa, y cuya condición de «cuando haya arnés que
+      lo consuma» ya se cumplió.
 - [ ] **Capturar el KSS durante las grabaciones propias.** Consecuencia del ADR 022: sin una planilla de
-      autoevaluación llenada en el carro cada diez minutos, esos clips no van a tener somnolencia de
-      referencia.
+      autoevaluación llenada cada diez minutos *durante* la grabación, esos clips no van a tener somnolencia
+      de referencia. La planilla y la escala de nueve puntos están en `GRABACION.md` §5.
 - [ ] Revocar el token de GitHub que quedó en texto plano en el chat del 24 de noviembre.

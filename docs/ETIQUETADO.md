@@ -87,9 +87,10 @@ se niega.
 
 Hay exactamente dos fuentes admitidas:
 
-1. **El KSS que el conductor se autoevaluó durante la grabación.** Es una autoevaluación de catorce puntos;
-   la responde quien tiene sueño. En la práctica: una planilla que se llena en el carro cada diez minutos.
-   Eso convierte esta decisión de etiquetado en un requisito del protocolo de grabación.
+1. **El KSS que el conductor se autoevaluó durante la grabación.** Es una autoevaluación de nueve puntos,
+   de «extremadamente alerta» a «luchando contra el sueño»; la responde quien tiene sueño. En la práctica:
+   una planilla que se llena en el carro cada diez minutos. Eso convierte esta decisión de etiquetado en un
+   requisito del protocolo de grabación, que está en [`GRABACION.md`](GRABACION.md) §5.
 2. **La etiqueta que trae el dataset**, citada por su nombre (`UTA-RLDD: clase 2 del sujeto 14`).
 
 El mapeo de KSS a los niveles del contrato está en `enums.py`: 1–3 `alert`, 4–5 `mild`, 6–7 `moderate`,

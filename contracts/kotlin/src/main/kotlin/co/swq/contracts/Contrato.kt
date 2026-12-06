@@ -73,7 +73,8 @@ enum class DeviceFault {
  *
  * La regulación europea de somnolencia define el aviso obligatorio en KSS >= 8, que
  * corresponde a SEVERE. No se usa el número de KSS directamente porque KSS es una
- * autoevaluación de catorce puntos y el detector no mide eso: mide una banda.
+ * autoevaluación de nueve puntos que responde quien tiene sueño, y el detector no mide
+ * eso: mide una banda.
  */
 @Serializable
 enum class DrowsinessLevel {

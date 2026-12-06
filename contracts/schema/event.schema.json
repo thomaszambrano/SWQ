@@ -324,7 +324,7 @@
       "type": "object"
     },
     "DrowsinessLevel": {
-      "description": "Bandas equivalentes a la escala KSS, que es el objetivo de calibración.\n\nLa regulación europea de somnolencia define el aviso obligatorio en KSS >= 8, que\ncorresponde a SEVERE. No se usa el número de KSS directamente porque KSS es una\nautoevaluación de catorce puntos y el detector no mide eso: mide una banda.",
+      "description": "Bandas equivalentes a la escala KSS, que es el objetivo de calibración.\n\nLa regulación europea de somnolencia define el aviso obligatorio en KSS >= 8, que\ncorresponde a SEVERE. No se usa el número de KSS directamente porque KSS es una\nautoevaluación de nueve puntos que responde quien tiene sueño, y el detector no mide\neso: mide una banda.",
       "enum": [
         "alert",
         "mild",
