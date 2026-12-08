@@ -1,7 +1,7 @@
 # platform
 
-**Qué vive aquí:** los servicios de servidor. `db/` es el esquema de datos y sus migraciones, `shared/` será
-el andamiaje común, `ingest_api/` recibirá de los equipos, `ops_api/` servirá a la consola, `worker/` agrupará
+**Qué vive aquí:** los servicios de servidor. `db/` es el esquema de datos y sus migraciones, `shared/` es
+el andamiaje común, `ingest_api/` recibe de los equipos, `ops_api/` servirá a la consola, `worker/` agrupará
 eventos en casos y calculará agregados.
 
 **Qué no:** lógica de detección. El servidor nunca decide si alguien está dormido: eso ya viene decidido.
@@ -36,6 +36,51 @@ Las dos decisiones de forma están en el [ADR 023](../docs/adr/023-el-sobre-en-c
 —sobre en columnas, payload en `jsonb`, columnas generadas para lo que la consola filtra— y en el
 [ADR 024](../docs/adr/024-la-base-impone-la-procedencia-no-el-codigo.md) —la consola no puede insertar un
 evento, y eso lo impone Postgres y no el código—.
+
+## El andamiaje común
+
+`shared/` es lo que `ingest_api` y `ops_api` tienen que hacer igual y que, si cada uno lo hiciera por su
+cuenta, terminaría distinto. No sabe qué es un evento ni qué es un caso, y esa ignorancia es lo que permite
+que los dos servicios lo compartan sin que uno arrastre al otro.
+
+| Archivo | Qué decide |
+|---|---|
+| `shared/app.py` | La fábrica. Arma la aplicación con las guardas en el orden correcto y los dos endpoints de salud |
+| `shared/configuracion.py` | De dónde sale la configuración, y que se lea al **crear** la aplicación y no al importar el módulo |
+| `shared/peticion.py` | El identificador de petición: lo acuña el servidor, nunca el cliente, y viaja en un `ContextVar` |
+| `shared/registro.py` | El registro en JSON, con el identificador inyectado y sin payloads ni credenciales adentro |
+| `shared/errores.py` | La forma de un error: `problem+json` con un URN estable (ADR 026) |
+| `shared/middleware.py` | El tope del cuerpo —que cuenta los bytes, no sólo cree el `content-length`— y una línea de acceso por petición |
+| `shared/basedatos.py` | El motor, el pool y una transacción por petición |
+
+Tres decisiones de forma, que es donde se mete el error caro:
+
+1. **El identificador de petición es la guarda más externa, y la red de errores va por dentro de ella.** El
+   manejador de `Exception` que uno registra en FastAPI no corre en la ruta: corre en `ServerErrorMiddleware`,
+   que está por fuera de todo middleware, y ahí el `ContextVar` ya se restableció. El 500 salía sin
+   `request_id` —justo el error que más falta hace poder rastrear— y por eso hay un `LimiteDeError` propio.
+2. **`/salud` no toca la base y `/listo` sí.** No son el mismo endpoint con dos nombres: el primero es el que
+   mira el orquestador para reiniciar el proceso, y si dependiera de la base, una caída de Postgres de treinta
+   segundos reiniciaría todas las réplicas a la vez. El segundo es el que mira el balanceador para mandar
+   tráfico, y ahí «todavía no puedo trabajar» sí es la respuesta correcta.
+3. **Los endpoints se escriben con `def`, no con `async def`** ([ADR 025](../docs/adr/025-los-endpoints-son-sincronos-y-corren-en-el-pool-de-hilos.md)).
+   SQLAlchemy acá es síncrono, y un `async def` con una consulta adentro detiene el bucle de eventos del
+   proceso entero sin que ninguna consulta se vea lenta.
+
+## La ingesta
+
+```bash
+uv run uvicorn --factory swq_platform.ingest_api:crear
+```
+
+Con `--factory`, porque la aplicación se arma llamando a una función y no existe al importar el módulo:
+importar no puede exigir que `SWQ_DATABASE_URL` ya esté puesta.
+
+Es el servicio con el límite de confianza más tenso del proyecto —del otro lado hay aparatos en cabinas
+ajenas, y cualquiera puede estar en manos de quien no debería—, y de ahí salen sus tres reglas: escribe y casi
+no lee (sus permisos no incluyen `cases` ni para seleccionar, ADR 024), la identidad sale de la credencial y
+nunca del cuerpo (ADR 005), y un tipo desconocido se guarda crudo mientras un tipo conocido con datos
+inválidos se rechaza.
 
 ## Correr las pruebas
 

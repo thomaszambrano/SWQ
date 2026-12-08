@@ -46,6 +46,8 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [022](022-el-etiquetador-marca-lo-observado-no-lo-inferido.md) | El etiquetador marca lo observado; lo inferido entra por otra puerta | 3 dic 2026 |
 | [023](023-el-sobre-en-columnas-el-payload-en-jsonb.md) | El sobre en columnas, el payload en `jsonb`, y lo que la consola filtra en columnas generadas | 4 dic 2026 |
 | [024](024-la-base-impone-la-procedencia-no-el-codigo.md) | La procedencia la impone la base: la consola no puede insertar un evento | 4 dic 2026 |
+| [025](025-los-endpoints-son-sincronos-y-corren-en-el-pool-de-hilos.md) | Los endpoints son síncronos y corren en el pool de hilos, no `async` sobre un driver bloqueante | 8 dic 2026 |
+| [026](026-los-errores-salen-en-problem-json-con-un-urn-estable.md) | Los errores salen en `problem+json` con un URN estable, y nunca reflejan la entrada | 8 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -62,3 +64,8 @@ del etiquetador debajo de todas las cifras. El 023 y el 024 salieron de escribir
 primero decide dónde vive la parte del evento que cambia entre los diecisiete tipos, y el segundo convierte
 la procedencia del 012 —que hasta ahora era una columna y disciplina— en permisos de Postgres que no dependen
 de que el código se porte bien.
+
+El 025 y el 026 salieron de escribir el andamiaje común de los servicios. Los dos documentan una trampa que no
+produce ningún error: el primero, que un `async def` con una consulta bloqueante adentro funciona en pruebas y
+detiene el proceso entero bajo carga; el segundo, que un mensaje de error en texto libre convierte cada
+corrección de redacción en un cambio de comportamiento del firmware instalado.
