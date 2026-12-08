@@ -10,6 +10,11 @@ después.
 El criterio de qué se marca está en [`ETIQUETADO.md`](ETIQUETADO.md); esto es el paso anterior, el de
 producir el material que se va a marcar.
 
+**Para grabar, no leas esto:** lee [`GRABACION_PASO_A_PASO.md`](GRABACION_PASO_A_PASO.md), que es la hoja de
+campo —los comandos en orden, con casillas— y se imprime con
+`python3 scripts/hacer_pdf.py docs/GRABACION_PASO_A_PASO.md`. Este archivo es el porqué: lo que hay que
+entender una vez, y volver a mirar cuando algo no cuadre.
+
 ---
 
 ## 1. Para qué sirven estos clips, y para qué no
