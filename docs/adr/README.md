@@ -48,6 +48,8 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [024](024-la-base-impone-la-procedencia-no-el-codigo.md) | La procedencia la impone la base: la consola no puede insertar un evento | 4 dic 2026 |
 | [025](025-los-endpoints-son-sincronos-y-corren-en-el-pool-de-hilos.md) | Los endpoints son síncronos y corren en el pool de hilos, no `async` sobre un driver bloqueante | 8 dic 2026 |
 | [026](026-los-errores-salen-en-problem-json-con-un-urn-estable.md) | Los errores salen en `problem+json` con un URN estable, y nunca reflejan la entrada | 8 dic 2026 |
+| [027](027-el-token-del-equipo-es-opaco-y-se-verifica-contra-la-base.md) | El token del equipo es opaco y se verifica contra la base, no un JWT | 9 dic 2026 |
+| [028](028-el-lote-se-acepta-por-evento-y-el-rechazo-es-explicito.md) | El lote se acepta por evento, y un rechazo definitivo se dice explícito | 9 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -69,3 +71,9 @@ El 025 y el 026 salieron de escribir el andamiaje común de los servicios. Los d
 produce ningún error: el primero, que un `async def` con una consulta bloqueante adentro funciona en pruebas y
 detiene el proceso entero bajo carga; el segundo, que un mensaje de error en texto libre convierte cada
 corrección de redacción en un cambio de comportamiento del firmware instalado.
+
+El 027 y el 028 salieron de escribir la ingesta misma, y los dos deciden cuánto tarda una mala noticia en
+surtir efecto. El 027 cambia una consulta por petición por que revocar un equipo robado valga desde la
+petición siguiente, en vez de desde que venza su token. El 028 sale del borde del 020: su regla de que lo que no
+se confirma vuelve a la cola supone que todo lo no confirmado algún día entra, y un evento que un bug de
+firmware dejó inválido no entra nunca, así que había que decirle al equipo que lo borre.

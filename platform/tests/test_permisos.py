@@ -37,7 +37,6 @@ from . import filas
 
 ACCIONES = ("select", "insert", "update", "delete")
 CLAVE = "prueba"
-REVISION_DE_PERMISOS = "0002"
 
 Como = Callable[[str], Connection]
 
@@ -91,14 +90,51 @@ def _niega(conexion: Connection, sql: str, **parametros: Any) -> None:
 
 
 def test_la_migracion_y_la_politica_dicen_lo_mismo() -> None:
-    """La migración tiene su propia copia congelada de la política, a propósito. Esta
+    """Cada migración tiene su propia copia congelada de lo que concedió, a propósito. Esta
     prueba es el precio de congelarla: el día que cambie `db/permisos.py` sin que haya una
-    migración nueva, falla acá y no en la base de un cliente."""
+    migración nueva, falla acá y no en la base de un cliente.
+
+    Se compara contra la **unión** de las copias y no contra una sola migración, porque una
+    tabla nueva se concede en la migración que la crea: la que la creó no podía concederla
+    —todavía no existía— y la vieja no se vuelve a tocar. Que la unión sea exactamente la
+    política es lo mismo que exigía la versión anterior de esta prueba, y además permite
+    que haya migraciones futuras sin reescribirla.
+    """
+    congelado, actualizables, insertables = _politica_congelada()
+    assert congelado == PERMISOS
+    assert actualizables == COLUMNAS_ACTUALIZABLES
+    assert insertables == COLUMNAS_INSERTABLES
+
+
+def _politica_congelada() -> tuple[
+    dict[str, dict[str, tuple[str, ...]]],
+    dict[tuple[str, str], tuple[str, ...]],
+    dict[tuple[str, str], tuple[str, ...]],
+]:
+    """La política tal como quedó concedida, juntando lo que congeló cada migración.
+
+    Si dos migraciones conceden sobre la misma tabla, esto falla en vez de fusionar: una
+    tabla concedida dos veces significa que alguien amplió un permiso en una migración
+    nueva sin que se vea en la política, que es justo lo que esta prueba busca.
+    """
+    permisos: dict[str, dict[str, tuple[str, ...]]] = {}
+    actualizables: dict[tuple[str, str], tuple[str, ...]] = {}
+    insertables: dict[tuple[str, str], tuple[str, ...]] = {}
     guion = ScriptDirectory.from_config(configuracion())
-    congelado = guion.get_revision(REVISION_DE_PERMISOS).module
-    assert congelado.PERMISOS == PERMISOS
-    assert congelado.COLUMNAS_ACTUALIZABLES == COLUMNAS_ACTUALIZABLES
-    assert congelado.COLUMNAS_INSERTABLES == COLUMNAS_INSERTABLES
+    for revision in sorted(guion.get_revisions("heads"), key=lambda r: r.revision):
+        for version in guion.iterate_revisions(revision.revision, "base"):
+            modulo = version.module
+            for rol, tablas in getattr(modulo, "PERMISOS", {}).items():
+                destino = permisos.setdefault(rol, {})
+                repetidas = set(destino) & set(tablas)
+                assert not repetidas, (
+                    f"la migración {version.revision} vuelve a conceder sobre "
+                    f"{sorted(repetidas)} para {rol}"
+                )
+                destino.update(tablas)
+            actualizables.update(getattr(modulo, "COLUMNAS_ACTUALIZABLES", {}))
+            insertables.update(getattr(modulo, "COLUMNAS_INSERTABLES", {}))
+    return permisos, actualizables, insertables
 
 
 def test_los_permisos_concedidos_son_exactamente_los_declarados(motor: Engine) -> None:

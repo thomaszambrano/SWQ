@@ -36,6 +36,8 @@ SECUENCIAS = ("unknown_events_id_seq", "case_activities_id_seq", "outbox_id_seq"
 PERMISOS: dict[str, dict[str, tuple[str, ...]]] = {
     INGESTA: {
         "devices": ("select",),
+        "device_credentials": ("select",),
+        "device_tokens": ("select", "insert"),
         "vehicles": ("select",),
         "drivers": ("select",),
         "event_kinds": ("select",),

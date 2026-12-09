@@ -82,6 +82,62 @@ no lee (sus permisos no incluyen `cases` ni para seleccionar, ADR 024), la ident
 nunca del cuerpo (ADR 005), y un tipo desconocido se guarda crudo mientras un tipo conocido con datos
 inválidos se rechaza.
 
+Son dos endpoints, en el orden en que un equipo los usa:
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `POST /v1/token` | Cambia el secreto de larga vida del equipo por un token opaco de una hora. Es el único sin autenticar. |
+| `POST /v1/eventos` | Recibe un lote de eventos del contrato v1, con el token en `Authorization: Bearer`. |
+
+### La identidad
+
+El secreto se aprovisiona una vez, con un operador al lado del equipo, y de ahí en adelante en el servidor
+sólo queda su hash de `scrypt`. El token que lo reemplaza es opaco y se verifica contra la base en cada
+petición (ADR 027): revocar un equipo robado surte efecto en la petición siguiente, y no cuando venza su
+token. En `device_tokens` se guarda el `sha256` del token y no el token, porque un volcado de esa tabla no
+debe alcanzar para hablar como un equipo.
+
+El rechazo viene en tres formas, y las tres son distintas porque el equipo hace tres cosas distintas:
+
+| Respuesta | `type` | Qué hace el equipo |
+| --- | --- | --- |
+| `401` | `sin-credencial`, `credencial-invalida` | Pide un token nuevo. |
+| `401` | `token-vencido` | Pide un token nuevo, sabiendo que su credencial sirve. |
+| `403` | `equipo-revocado` | **Deja de hablar.** Reintentar es un equipo robado insistiendo. |
+
+`enrolar()` no es un endpoint y no va a serlo: la ingesta —que es el servicio expuesto— no tiene permiso
+para escribir en `device_credentials`, sólo para leerla.
+
+### El lote
+
+La respuesta es `200` con un recibo que clasifica **cada evento**, no el lote entero (ADR 028):
+
+```json
+{"accepted": ["01a2…"], "rejected": [{"indice": 3, "type": "urn:swq:error:evento-invalido", "…": "…"}],
+ "stored": 1, "unknown": 0}
+```
+
+- `accepted` — se guardó, o ya estaba. El equipo lo borra de su outbox. **Un duplicado va acá**: si no, el
+  único lote que importa —el que se reintenta después de un corte— sería el que falla.
+- `rejected` — está mal de una manera que reintentar no arregla, con su razón. El equipo también lo borra.
+- Lo que no aparece en ninguna de las dos no se procesó, y el equipo lo reencola (ADR 020).
+
+Cuatro cosas que el endpoint hace y que no se ven en la firma:
+
+1. **El `device_id` sale del token.** El del sobre se compara, y si no coincide el evento se rechaza como
+   `equipo-suplantado` en vez de corregirse: un evento atribuido a quien no lo mandó es peor que uno que no
+   entró.
+2. **Abre el turno y el viaje que los eventos referencian.** `events.shift_id` es una llave foránea y el
+   `shift_start` no siempre viene en el mismo lote, así que cuando falta se crea un turno mínimo. Queda sin
+   `driver_ref`: de quién es el turno lo decide la consola, y la ingesta no tiene `update` sobre esa columna
+   (ADR 024). El dato está en el payload del evento, y reconciliarlo es trabajo del worker.
+3. **Reporta los huecos de `seq` al outbox.** Un hueco es la única evidencia de pérdida que tiene el sistema,
+   y nadie más lo va a notar. Va por rangos y no por número suelto, y no se repite si ya hay un aviso sin
+   publicar para el mismo rango.
+4. **Lee el cuerpo crudo.** El texto original de cada evento se conserva byte por byte, porque
+   `unknown_events.raw_json` tiene que guardar lo que llegó: una vuelta por `dict` y de vuelta a JSON ya
+   reordena claves y normaliza números.
+
 ## Correr las pruebas
 
 ```bash

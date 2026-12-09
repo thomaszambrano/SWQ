@@ -36,6 +36,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -84,6 +85,60 @@ class Equipo(Modelo):
     puede ingerir más. Borrar la fila dejaría eventos huérfanos, que es exactamente la
     evidencia que alguien va a pedir."""
     created_at: Mapped[datetime] = columna_creado_en()
+
+
+class CredencialDeEquipo(Modelo):
+    """El secreto de larga vida de un equipo, en tabla aparte de `devices` a propósito.
+
+    Aparte porque la consola tiene `select` sobre `devices` —necesita listar la flota— y no
+    puede tenerlo sobre esto. Un hash de scrypt no es un secreto en claro, pero es material
+    con el que alguien puede trabajar sin prisa y fuera de línea, y no hay ninguna pantalla
+    de la consola que lo necesite. Sin esta tabla no hay nada que conceder, y por eso esta
+    tabla no aparece en los permisos de la consola ni con `select`.
+
+    `secret_hash` guarda el algoritmo y sus parámetros adentro, no sólo el digest: el día
+    que haya que endurecer scrypt, las credenciales viejas tienen que seguir verificándose
+    con los parámetros con que se crearon, o el endurecimiento saca de línea a la flota
+    entera.
+    """
+
+    __tablename__ = "device_credentials"
+
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.device_id"), primary_key=True)
+    secret_hash: Mapped[str] = mapped_column(Text)
+    """`scrypt$n$r$p$<salt en base64>$<digest en base64>`."""
+    created_at: Mapped[datetime] = columna_creado_en()
+    rotated_at: Mapped[datetime | None] = mapped_column()
+    """Cuándo se reemplazó el secreto. Una fila por equipo: rotar sobrescribe, y lo que
+    queda es la fecha. El histórico de secretos no sirve de nada y guardarlo multiplica
+    por diez lo que se pierde en una fuga."""
+
+
+class TokenDeEquipo(Modelo):
+    """Un token de vida corta, guardado como hash y verificado contra la base (ADR 027).
+
+    La llave es el hash y no un serial: la consulta de cada petición es exactamente
+    «¿existe esta fila?», y con el hash como llave primaria eso es una búsqueda por índice
+    único sin tabla intermedia.
+
+    Se guarda el hash y no el token por la misma razón que con una contraseña: un volcado
+    de esta tabla —un respaldo mal guardado, un `select` en una consola de soporte— daría
+    tokens usables hasta que expiren. SHA-256 sin sal alcanza acá y scrypt no: el token son
+    32 bytes aleatorios, así que no hay diccionario que probar, y el costo de scrypt se
+    pagaría en **cada** petición de ingesta en vez de una vez por hora.
+    """
+
+    __tablename__ = "device_tokens"
+    __table_args__ = (Index("ix_device_tokens_expiran", "expires_at"),)
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.device_id"), index=True)
+    issued_at: Mapped[datetime] = columna_creado_en()
+    expires_at: Mapped[datetime] = mapped_column()
+    """No hay columna de revocación, y es una decisión: revocar un equipo es poner
+    `devices.revoked_at`, y la comprobación de cada petición lee las dos tablas, así que un
+    equipo revocado deja de entrar de inmediato sin tener que ir a buscar sus tokens. Las
+    filas vencidas las barre un trabajo de limpieza; mientras no se barran, no sirven."""
 
 
 class Conductor(Modelo):
@@ -276,6 +331,20 @@ class EventoDesconocido(Modelo):
     """
 
     __tablename__ = "unknown_events"
+    __table_args__ = (
+        Index(
+            "uq_unknown_events_claimed_event_id",
+            "claimed_event_id",
+            unique=True,
+            postgresql_where=text("claimed_event_id is not null"),
+        ),
+    )
+    """Único parcial y no restricción: es lo que hace idempotente el reintento de un lote
+    con eventos de tipo desconocido. El `claimed_event_id` es el UUIDv7 que acuñó el equipo
+    —único globalmente—, así que sirve de llave de idempotencia igual que `event_id` en
+    `events`. Parcial porque es nulo cuando el evento llegó sin identificador, y en ese caso
+    sí se duplica al reintentar: un evento sin identificador ya está mal más allá de ser de
+    un tipo nuevo, y duplicarlo es mejor que perderlo."""
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.device_id"), index=True)
