@@ -12,7 +12,7 @@ política acá y no escribe la migración, la base migrada deja de coincidir y l
 falla. Es la misma trampa que `compare_metadata` le pone al modelo.
 
 La forma de todo esto sale de una sola pregunta: **qué puede hacer cada servicio si lo
-comprometen.** De ahí salen las tres cosas que no son obvias:
+comprometen.** De ahí salen las cuatro cosas que no son obvias:
 
 - **La consola no puede insertar en `events`.** Ni una fila. Un evento es lo que dijo un
   equipo, y si la consola pudiera escribirlo, una detección dejaría de ser evidencia de
@@ -25,13 +25,28 @@ comprometen.** De ahí salen las tres cosas que no son obvias:
   reasignarlo (`driver_id`), y la consola al revés. La asignación de conductor viene de la
   consola; si la ingesta pudiera cambiarla, un equipo mal configurado reescribiría a quién
   pertenece un turno ajeno.
+- **El worker escribe casos y no puede tocar la evidencia.** Tiene `select` sobre `events`
+  y nada más sobre `events`: su trabajo es leer lo que pasó y decidir qué hay que atender
+  (ADR 030). De `cases` puede abrir y escalar, pero no resolver ni asignar —eso es trabajo
+  de personas— y por eso `resolved_at` y `assigned_to` no están en sus columnas. Y es el
+  único con `update (driver_id) on shifts`: resolver el `driver_ref` que el equipo mandó al
+  conductor de la flota es exactamente lo que el ADR 024 le prohíbe a la ingesta, y lo que
+  la consola no debería tener que hacer a mano.
 """
 
 INGESTA = "swq_ingest"
 CONSOLA = "swq_console"
-ROLES = (INGESTA, CONSOLA)
+WORKER = "swq_worker"
+ROLES = (INGESTA, CONSOLA, WORKER)
 
 SECUENCIAS = ("unknown_events_id_seq", "case_activities_id_seq", "outbox_id_seq")
+"""Las secuencias que usan la ingesta y la consola. Van juntas porque las dos insertan en
+las tres tablas que las tienen."""
+
+SECUENCIAS_DEL_WORKER = ("case_activities_id_seq",)
+"""El worker sólo inserta en una tabla con secuencia: la auditoría del caso. No tiene la
+de `outbox` porque no escribe avisos —los lee— ni la de `unknown_events`, que es de la
+ingesta."""
 
 PERMISOS: dict[str, dict[str, tuple[str, ...]]] = {
     INGESTA: {
@@ -65,6 +80,18 @@ PERMISOS: dict[str, dict[str, tuple[str, ...]]] = {
         "case_activities": ("select", "insert"),
         "outbox": ("select",),
     },
+    WORKER: {
+        "devices": ("select",),
+        "drivers": ("select",),
+        "event_kinds": ("select",),
+        "shifts": ("select", "update"),
+        "trips": ("select",),
+        "events": ("select",),
+        "cases": ("select", "insert", "update"),
+        "case_events": ("select", "insert"),
+        "case_activities": ("select", "insert"),
+        "outbox": ("select", "update"),
+    },
 }
 """Rol, tabla y acciones. Lo que no está acá no está concedido, y la prueba de permisos
 verifica justamente eso: no que lo concedido esté, sino que **nada más** esté."""
@@ -90,9 +117,18 @@ COLUMNAS_ACTUALIZABLES: dict[tuple[str, str], tuple[str, ...]] = {
         "cause",
         "notes",
     ),
+    (WORKER, "shifts"): ("driver_id",),
+    (WORKER, "cases"): ("severity", "sla_due_at"),
+    (WORKER, "outbox"): ("published_at", "attempts", "payload"),
 }
 """`update` restringido a estas columnas. Lo que tiene `update` en `PERMISOS` y no aparece
-acá se concede sobre la tabla entera."""
+acá se concede sobre la tabla entera.
+
+El `payload` del `outbox` está en la lista del worker a propósito: un aviso de hueco se
+verifica al procesarlo —el hueco se pudo llenar con un lote que llegó tarde— y el veredicto
+se escribe en el payload de la fila, así que «cuántos huecos se explicaron esta semana» es
+una consulta. Es una fila de cola, no evidencia: `events` no se puede tocar ni con `update`
+sobre la tabla entera, porque el worker no tiene `update` sobre `events` en absoluto."""
 
 COLUMNAS_INSERTABLES: dict[tuple[str, str], tuple[str, ...]] = {
     (INGESTA, "shifts"): (
@@ -104,6 +140,19 @@ COLUMNAS_INSERTABLES: dict[tuple[str, str], tuple[str, ...]] = {
         "ended_at",
         "end_reason",
     ),
+    (WORKER, "cases"): (
+        "id",
+        "opened_at",
+        "state",
+        "severity",
+        "shift_id",
+        "trip_id",
+        "sla_due_at",
+    ),
 }
 """La ingesta crea el turno que el equipo abrió, pero no decide de quién es: `driver_id` no
-está en la lista."""
+está en la lista.
+
+Y un caso nace abierto y sin dueño: el worker no puede nacerlo asignado (`assigned_to`) ni
+resuelto (`resolved_at`), ni acusado (`acknowledged_at`), ni con un motivo de cierre. Un
+caso que nace cerrado es un caso que nadie atendió y que no se cuenta como tal."""

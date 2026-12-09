@@ -6,6 +6,7 @@ eso es información y no una molestia.
 """
 
 import json
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -80,6 +81,7 @@ def evento(
     severity: str = "critical",
     payload: dict[str, Any] | None = None,
     shift_id: UUID | None = None,
+    occurred_at: str | datetime = AHORA,
 ) -> UUID:
     identificador = event_id or uuid4()
     conexion.execute(
@@ -94,7 +96,7 @@ def evento(
             "e": identificador,
             "d": device_id,
             "s": seq,
-            "t": AHORA,
+            "t": occurred_at,
             "k": kind,
             "f": family,
             "v": severity,
@@ -103,6 +105,41 @@ def evento(
         },
     )
     return identificador
+
+
+def aviso(
+    conexion: Connection,
+    *,
+    topic: str = "event_ingested",
+    event_id: UUID | None = None,
+    device_id: str | None = EQUIPO,
+    payload: dict[str, Any] | None = None,
+) -> int:
+    """Una fila del outbox, como la que escribe la ingesta al aceptar un evento."""
+    identificador = conexion.execute(
+        text(
+            "insert into outbox (topic, event_id, device_id, payload) "
+            "values (:t, :e, :d, cast(:p as jsonb)) returning id"
+        ),
+        {
+            "t": topic,
+            "e": event_id,
+            "d": device_id,
+            "p": json.dumps(payload if payload is not None else {}),
+        },
+    ).scalar_one()
+    return int(identificador)
+
+
+def falla_de_almacenamiento(**cambios: Any) -> dict[str, Any]:
+    """El payload de un `device_fault` de outbox lleno: lo que el equipo anuncia antes de
+    descartar (ADR 020), y lo único que explica un hueco en `seq`."""
+    return {
+        "kind": "device_fault",
+        "fault": "storage_full",
+        "detail": "outbox lleno",
+        "severity_hint": "warning",
+    } | cambios
 
 
 def telemetria(conexion: Connection, cuando: str, device_id: str = EQUIPO) -> None:

@@ -50,6 +50,8 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [026](026-los-errores-salen-en-problem-json-con-un-urn-estable.md) | Los errores salen en `problem+json` con un URN estable, y nunca reflejan la entrada | 8 dic 2026 |
 | [027](027-el-token-del-equipo-es-opaco-y-se-verifica-contra-la-base.md) | El token del equipo es opaco y se verifica contra la base, no un JWT | 9 dic 2026 |
 | [028](028-el-lote-se-acepta-por-evento-y-el-rechazo-es-explicito.md) | El lote se acepta por evento, y un rechazo definitivo se dice explícito | 9 dic 2026 |
+| [029](029-el-worker-lee-el-outbox-de-la-base-no-una-cola-aparte.md) | El worker lee el outbox de la base con `skip locked`, no una cola aparte | 9 dic 2026 |
+| [030](030-un-caso-por-turno-y-ventana-y-la-cantidad-sube-un-escalon.md) | Un caso por turno y por ventana, y la cantidad sube un escalón de severidad | 9 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -77,3 +79,10 @@ surtir efecto. El 027 cambia una consulta por petición por que revocar un equip
 petición siguiente, en vez de desde que venza su token. El 028 sale del borde del 020: su regla de que lo que no
 se confirma vuelve a la cola supone que todo lo no confirmado algún día entra, y un evento que un bug de
 firmware dejó inválido no entra nunca, así que había que decirle al equipo que lo borre.
+
+El 029 y el 030 salieron de escribir el worker, y los dos corrigen algo que `ARQUITECTURA.md` había dejado a
+medias. El 029 descarta la cola con Redis que §4.3 recomendaba: el outbox de la base, que §4.4 pedía en la
+misma página, ya es una cola transaccional, y poner Redis encima reintroduce un nivel más arriba la ventana de
+pérdida que el outbox existe para cerrar. El 030 define la regla que §6 dejó escrita como pendiente —cuándo dos
+eventos son el mismo caso— y que decide si la cola de la consola se puede leer; es la decisión más visible del
+producto y la que hay que discutir con la primera flota.

@@ -1,8 +1,8 @@
 # platform
 
 **Qué vive aquí:** los servicios de servidor. `db/` es el esquema de datos y sus migraciones, `shared/` es
-el andamiaje común, `ingest_api/` recibe de los equipos, `ops_api/` servirá a la consola, `worker/` agrupará
-eventos en casos y calculará agregados.
+el andamiaje común, `ingest_api/` recibe de los equipos, `ops_api/` servirá a la consola, `worker/` agrupa
+eventos en casos.
 
 **Qué no:** lógica de detección. El servidor nunca decide si alguien está dormido: eso ya viene decidido.
 
@@ -29,7 +29,7 @@ en español.
 | `db/comparacion.py` | Cómo se compara el esquema declarado contra el de una base, en un solo lugar |
 | `db/dsn.py` | De dónde sale la cadena de conexión. Dos variables, porque son dos privilegios |
 | `db/migrar.py` | Correr las migraciones desde Python y no sólo desde la línea de comandos |
-| `db/migraciones/versions/` | `0001` el esquema, las particiones, los triggers y la siembra; `0002` los roles y los permisos |
+| `db/migraciones/versions/` | `0001` el esquema, las particiones, los triggers y la siembra; `0002` los roles y los permisos; `0003` las credenciales y los tokens de los equipos; `0004` el rol del worker |
 | `postgres.py` | Un Postgres efímero levantado con `initdb`, para pruebas y desarrollo sin Docker |
 
 Las dos decisiones de forma están en el [ADR 023](../docs/adr/023-el-sobre-en-columnas-el-payload-en-jsonb.md)
@@ -137,6 +137,59 @@ Cuatro cosas que el endpoint hace y que no se ven en la firma:
 4. **Lee el cuerpo crudo.** El texto original de cada evento se conserva byte por byte, porque
    `unknown_events.raw_json` tiene que guardar lo que llegó: una vuelta por `dict` y de vuelta a JSON ya
    reordena claves y normaliza números.
+
+## El worker
+
+```bash
+uv run python -m swq_platform.worker
+```
+
+Lee el `outbox` de la misma base, no una cola aparte
+([ADR 029](../docs/adr/029-el-worker-lee-el-outbox-de-la-base-no-una-cola-aparte.md)). El `outbox` ya **es**
+una cola transaccional: la fila y el evento que la causó entran en el mismo `commit`, así que no hay ventana
+en la que el evento esté guardado y el aviso perdido. Poner Redis al lado no agregaría esa garantía —la
+reintroduciría un nivel más arriba, con dos fuentes de verdad en vez de una—.
+
+Dos temas, y nada más:
+
+| Tema | Qué hace el worker |
+| --- | --- |
+| `event_ingested` | Agrupa la detección en un caso: lo abre o lo engorda. |
+| `sequence_gap` | Vuelve a mirar el rango y escribe el veredicto: `se_lleno`, `explicado` o `sin_explicar`. |
+
+| Archivo | Qué decide |
+|---|---|
+| `worker/lazo.py` | El lazo: una fila por transacción con `for update skip locked`, el `savepoint` por manejador y el cursor de la pasada |
+| `worker/casos.py` | De evento a caso: abrir, agregar, recalcular la severidad y anotar la auditoría |
+| `worker/reglas.py` | La ventana, el tope, el escalón y los plazos; y de dónde salen (el entorno) |
+| `worker/turnos.py` | De `driver_ref` a `driver_id`: resolver la referencia que la ingesta dejó puesta |
+| `worker/huecos.py` | Si un hueco de `seq` tiene una falla del equipo que lo explique |
+
+Cinco decisiones de forma, que es donde se mete el error caro:
+
+1. **Una fila por transacción, con `for update skip locked`.** Dos procesos pueden correr a la vez sin
+   coordinarse y sin tocar la misma fila, y el efecto y la marca de publicada entran en el mismo `commit`:
+   un proceso que muere a mitad de camino deja la fila pendiente, no a medias.
+2. **El manejador corre dentro de un `savepoint`.** Si falla, su trabajo se deshace pero el `attempts++`
+   queda: hace falta saber cuántas veces se intentó algo que no sale.
+3. **La pasada lleva un cursor `id > :desde`.** Sin él, una fila que falla siempre es una fila que se
+   reclama otra vez en el ciclo siguiente, y el lazo gira sobre ella sin tocar las que vienen detrás.
+4. **Un tema sin manejador es un fallo, no un éxito.** `device_silent` y `case_sla_due` todavía no tienen
+   quién los atienda; quedan pendientes y a la vista, en vez de publicarse como si alguien los hubiera
+   procesado.
+5. **El worker abre y agrava casos, pero no los cierra ni los asigna.** Es el reparto del ADR 024 llevado al
+   rol `swq_worker`, y lo ejercitan las pruebas conectándose con él.
+
+La regla de agrupación está en el
+[ADR 030](../docs/adr/030-un-caso-por-turno-y-ventana-y-la-cantidad-sube-un-escalon.md): un caso por turno y
+ventana, la ventana se mide desde el **último** evento del caso, el `tope` corta la cadena, la severidad es la
+del peor evento y la cantidad la sube un escalón —nunca dos—, el plazo sale de `opened_at` y no de ahora, y
+`opened_at` no se mueve hacia atrás. Un caso que escaló puede nacer vencido, y eso es información, no un bug.
+
+Los números se ajustan por entorno —`SWQ_VENTANA_DE_AGRUPACION_MIN`, `SWQ_TOPE_DEL_CASO_MIN`,
+`SWQ_EVENTOS_PARA_ESCALAR`, los tres `SWQ_SLA_*_MIN`, `SWQ_FILAS_POR_PASADA`,
+`SWQ_INTERVALO_DEL_WORKER_S`— y un valor mal escrito hace fallar el arranque en vez de volver al de fábrica:
+un worker que agrupa con la ventana equivocada sin avisar es peor que uno que no arranca.
 
 ## Correr las pruebas
 

@@ -31,6 +31,7 @@ from swq_platform.db.permisos import (
     INGESTA,
     PERMISOS,
     ROLES,
+    WORKER,
 )
 
 from . import filas
@@ -72,9 +73,10 @@ def como(motor: Engine, dsn: str) -> Iterator[Como]:
 
 @pytest.fixture
 def sembrada(motor: Engine) -> None:
-    """Un equipo, un turno, un caso y un evento ya guardados."""
+    """Un equipo, un conductor, un turno, un caso y un evento ya guardados."""
     with motor.begin() as conexion:
         filas.equipo(conexion)
+        filas.conductor(conexion)
         filas.turno(conexion)
         filas.caso(conexion)
         filas.evento(conexion, seq=1)
@@ -348,6 +350,126 @@ def test_la_consola_asigna_el_conductor_de_un_turno(como: Como, sembrada: None) 
 def test_la_consola_no_puede_cerrar_un_turno(como: Como, sembrada: None) -> None:
     with como(CONSOLA) as conexion:
         _niega(conexion, "update shifts set ended_at = now()")
+
+
+# ------------------------------------------------------------------- el worker
+
+
+def test_el_worker_abre_un_caso(como: Como, sembrada: None) -> None:
+    """Las tres escrituras de una apertura, en la misma transacción que el worker usa: el
+    caso, el evento que lo abrió y la anotación de auditoría.
+
+    La anotación es la que ejercita el `grant usage on sequence`: `case_activities.id` es
+    un `bigserial`, y sin permiso sobre su secuencia el `insert` falla aunque la tabla esté
+    concedida. Es la clase de detalle que no se ve leyendo la política.
+    """
+    with como(WORKER) as conexion:
+        turno = conexion.execute(text("select id from shifts limit 1")).scalar_one()
+        evento = conexion.execute(text("select event_id from events limit 1")).scalar_one()
+        identificador = uuid4()
+        conexion.execute(
+            text(
+                "insert into cases (id, opened_at, state, severity, shift_id, sla_due_at) "
+                "values (:i, :t, 'open', 'critical', :s, :t)"
+            ),
+            {"i": identificador, "t": filas.AHORA, "s": turno},
+        )
+        conexion.execute(
+            text("insert into case_events (case_id, event_id) values (:c, :e)"),
+            {"c": identificador, "e": evento},
+        )
+        conexion.execute(
+            text("insert into case_activities (case_id, action) values (:c, 'opened')"),
+            {"c": identificador},
+        )
+
+
+def test_el_worker_escala_un_caso(como: Como, sembrada: None) -> None:
+    """Agravar la severidad y apretar el plazo es automático —sale de contar eventos— y por
+    eso el worker puede hacerlo sin que nadie lo apruebe."""
+    with como(WORKER) as conexion:
+        conexion.execute(text("update cases set severity = 'critical', sla_due_at = now()"))
+
+
+def test_el_worker_no_puede_resolver_un_caso(como: Como, sembrada: None) -> None:
+    """La frontera del ADR 030: el worker abre y agrava, las personas cierran. Un caso que
+    se cierra solo es un caso que nadie atendió."""
+    with como(WORKER) as conexion:
+        _niega(conexion, "update cases set resolved_at = now()")
+
+
+def test_el_worker_no_puede_asignar_un_caso(como: Como, sembrada: None) -> None:
+    with como(WORKER) as conexion:
+        _niega(conexion, "update cases set assigned_to = 'ana'")
+
+
+def test_el_worker_no_puede_inventar_un_evento(como: Como, sembrada: None) -> None:
+    """El worker lee evidencia y escribe conclusiones. Si pudiera escribir evidencia, la
+    conclusión podría fabricar su propia causa."""
+    with como(WORKER) as conexion:
+        _niega(
+            conexion,
+            "insert into events (event_id, device_id, seq, schema_version, occurred_at, "
+            "uptime_ms, detector_version, thresholds_version, kind, family, severity, "
+            "payload) values (:e, :d, 9, '1.0', :t, 1, '0.1.0', '0.1.0', 'heartbeat', "
+            "'health', 'info', '{\"kind\": \"heartbeat\"}'::jsonb)",
+            e=uuid4(),
+            d=filas.EQUIPO,
+            t=filas.AHORA,
+        )
+
+
+def test_el_worker_resuelve_la_referencia_del_conductor(como: Como, sembrada: None) -> None:
+    """El único rol con `update (driver_id) on shifts`: pasar de `driver_ref` a la llave es
+    mecánico, y el ADR 029 explica por qué eso no contradice el reparto del ADR 024."""
+    with como(WORKER) as conexion:
+        conductor = conexion.execute(text("select id from drivers limit 1")).scalar_one()
+        conexion.execute(text("update shifts set driver_id = :c"), {"c": conductor})
+
+
+def test_el_worker_no_puede_cerrar_un_turno(como: Como, sembrada: None) -> None:
+    """Cerrar un turno es un hecho del equipo, y lo reporta la ingesta."""
+    with como(WORKER) as conexion:
+        _niega(conexion, "update shifts set ended_at = now()")
+
+
+def test_el_worker_no_puede_cambiar_la_referencia_del_conductor(como: Como, sembrada: None) -> None:
+    """Resolver una referencia no es elegirla: quién maneja lo dice la consola."""
+    with como(WORKER) as conexion:
+        _niega(conexion, "update shifts set driver_ref = 'CC-9'")
+
+
+def test_el_worker_marca_una_fila_del_outbox_como_publicada(
+    como: Como, motor: Engine, sembrada: None
+) -> None:
+    with motor.begin() as administrador:
+        filas.aviso(administrador)
+    with como(WORKER) as conexion:
+        conexion.execute(text("update outbox set published_at = now(), attempts = 1"))
+
+
+def test_el_worker_no_puede_poner_cosas_en_el_outbox(como: Como, sembrada: None) -> None:
+    """Quien lee la cola no la llena. El worker que pudiera encolar podría darse trabajo a
+    sí mismo, y un bug de reintentos dejaría de ser un bug para volverse un bucle."""
+    with como(WORKER) as conexion:
+        _niega(conexion, "insert into outbox (topic) values ('event_ingested')")
+
+
+def test_el_worker_no_puede_borrar_una_fila_del_outbox(
+    como: Como, motor: Engine, sembrada: None
+) -> None:
+    """La fila publicada se queda: es el registro de qué se procesó y cuándo. La limpieza
+    la hace la retención, no el lazo."""
+    with motor.begin() as administrador:
+        filas.aviso(administrador)
+    with como(WORKER) as conexion:
+        _niega(conexion, "delete from outbox")
+
+
+def test_el_worker_no_lee_la_telemetria(como: Como, sembrada: None) -> None:
+    """Agrupar detecciones en casos no necesita saber por dónde pasó el camión."""
+    with como(WORKER) as conexion:
+        _niega(conexion, "select count(*) from telemetry_samples")
 
 
 def test_ningun_servicio_puede_borrar_un_evento(como: Como, sembrada: None) -> None:

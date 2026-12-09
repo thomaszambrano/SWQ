@@ -16,10 +16,58 @@ externos y necesita dos decisiones que no puedo tomar yo.
 Como 0.6 depende de gestiones externas y no de código, **la fase 1 ya empezó**: el arnés de validación del
 ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el reporte. De la fase 1 queda
 abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**:
-el esquema de datos, encima de él la ingesta, y encima de los dos un equipo simulado que ya entrega por HTTP
-de verdad. Lo que falta de la fase 2 es el worker que convierte eventos aceptados en casos.
+el esquema de datos, encima de él la ingesta, encima de los dos un equipo simulado que ya entrega por HTTP
+de verdad, y el worker que convierte eventos aceptados en casos. Lo que falta de la fase 2 es la API de la
+consola y la consola misma: hay casos en la base y todavía nadie que los mire.
 
 ### Hecho el 9 de diciembre
+
+**El worker lee el outbox y abre casos.** Ya hay un camino completo: el equipo detecta, la ingesta acepta y
+escribe un aviso, y el worker lo recoge y lo convierte en un caso que alguien va a tener que atender. Son
+724 pruebas en el repositorio; 36 nuevas del worker y 12 de permisos.
+
+La primera decisión fue no traer Redis ([ADR 029](adr/029-el-worker-lee-el-outbox-de-la-base-no-una-cola-aparte.md)),
+contra lo que decía `ARQUITECTURA.md` §4.3. El `outbox` ya **es** una cola transaccional: la fila y el evento
+que la causó entran en el mismo `commit`. Una cola aparte no agregaría esa garantía —la reintroduciría un
+nivel más arriba, con el mismo hueco entre «el evento está guardado» y «el aviso se encoló», y con dos
+fuentes de verdad en vez de una—. `for update skip locked` da la concurrencia sin coordinación, que es lo
+único que se iba a buscar afuera.
+
+La segunda fue la regla de agrupación, que `ARQUITECTURA.md` §6 dejaba enunciada a medias
+([ADR 030](adr/030-un-caso-por-turno-y-ventana-y-la-cantidad-sube-un-escalon.md)). Un caso por turno y
+ventana, y tres detalles que sólo se ven escribiéndolo:
+
+- **La ventana se mide desde el último evento del caso, no desde su apertura.** Una racha continua es un
+  episodio, no seis; medir desde `opened_at` lo partiría en pedazos cada diez minutos. Y como eso solo haría
+  que un caso viva para siempre mientras el conductor siga cabeceando, hay un `tope`: pasada esa edad, el
+  siguiente evento abre uno nuevo.
+- **La cantidad sube un escalón, nunca dos.** Tres advertencias en la ventana son peor que una, pero no son
+  una detección crítica: si tres `warning` pudieran saltar a crítico igual que un `critical` de verdad, el
+  despachador dejaría de creerle a la palabra.
+- **El plazo sale de `opened_at` y no de ahora.** Un caso que escala a los ocho minutos nace vencido, porque
+  el crítico tenía cinco. Recalcularlo desde ahora reiniciaría el reloj justo cuando la situación empeora,
+  que es al revés: eso es información, no un bug.
+
+Tres decisiones de implementación que valen una línea:
+
+- **El manejador corre en un `savepoint` dentro de la transacción de la fila.** Si falla, su trabajo se
+  deshace pero el `attempts++` queda: hace falta saber cuántas veces se intentó algo que no sale. Es el mismo
+  patrón que la ingesta usa por fila dentro del lote.
+- **La pasada lleva un cursor `id > :desde`.** Sin él, la fila que falla es la que se vuelve a reclamar en el
+  ciclo siguiente, y el lazo gira sobre ella mientras las de atrás esperan. El cursor sólo vive dentro de la
+  pasada: la próxima arranca de cero y la reintenta.
+- **Un tema sin manejador es un fallo, no un éxito.** `device_silent` y `case_sla_due` todavía no tienen
+  quién los atienda. Publicarlos sería decir que se procesaron; quedan pendientes, con su `attempts`
+  subiendo, y por lo tanto a la vista.
+
+El worker también resuelve `shifts.driver_ref` → `driver_id`, el cabo que la ingesta dejó suelto, y tiene su
+propio rol `swq_worker`: puede abrir y agravar casos, pero no cerrarlos ni asignarlos, y no ve la telemetría.
+Doce pruebas se conectan con ese rol y hacen lo que no debería poder hacer, porque un grant que nadie
+ejercita es una suposición. Una de ellas existe por un detalle que no se ve leyendo la política:
+`case_activities.id` es un `bigserial`, así que anotar la auditoría necesita `usage` sobre su secuencia
+además de `insert` sobre la tabla.
+
+### Hecho el 9 de diciembre (el cliente HTTP)
 
 **El equipo simulado ya entrega por HTTP.** `simulator/swq_simulator/entrega.py` es el `Transporte` de
 verdad: pide su token de una hora, manda el lote a `POST /v1/eventos` y traduce el recibo. Son 672 pruebas
@@ -546,12 +594,13 @@ arrancó** por donde no depende de nadie:
 
 | Paso de la fase 2 | Estado |
 |---|---|
-| Esquema de datos con migraciones | **Hecho.** Catorce tablas, dos migraciones, 54 pruebas contra Postgres; ADR 023 y 024 |
+| Esquema de datos con migraciones | **Hecho.** Catorce tablas, cuatro migraciones, 54 pruebas contra Postgres; ADR 023 y 024 |
 | API de ingesta sobre el andamiaje de `shared/` | **Hecho.** `shared/` con la fábrica, el identificador de petición, el registro, la forma del error y el tope del cuerpo; ADR 025 y 026 |
 | Identidad del equipo: credencial propia y token corto | **Hecho.** `scrypt` sobre el secreto, token opaco de una hora verificado contra la base, y revocación que vale desde la petición siguiente (ADR 027) |
 | Ingesta idempotente con detección de huecos de `seq` | **Hecho.** Idempotente por `event_id`, el lote se acepta por evento (ADR 028), los huecos van al outbox por rangos y los tipos desconocidos se guardan textuales |
 | Cliente de envío del simulador, y la prueba de modo avión en CI | **Hecho.** `entrega.py` con `urllib`, cero dependencias de ejecución; y `platform/tests/test_modo_avion.py`, dos horas de turno sin señal contra la ingesta real por un socket |
-| Worker: de evento aceptado a caso | **Lo siguiente.** El outbox del servidor ya se llena —`event_ingested` y `sequence_gap`—, y nadie lo lee todavía |
+| Worker: de evento aceptado a caso | **Hecho.** Lee el outbox con `skip locked`, una fila por transacción (ADR 029); agrupa por turno y ventana con la cantidad subiendo un escalón (ADR 030); rol `swq_worker` propio |
+| API de la consola, y la consola | **Lo siguiente.** Hay casos en la base, con su severidad y su plazo, y todavía nadie que los mire |
 
 ### Cómo se trabaja en este repositorio
 
