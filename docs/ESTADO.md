@@ -4,7 +4,7 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 
 ---
 
-## Última actualización: 4 de diciembre de 2026
+## Última actualización: 9 de diciembre de 2026
 
 ### Dónde vamos
 
@@ -15,8 +15,82 @@ externos y necesita dos decisiones que no puedo tomar yo.
 
 Como 0.6 depende de gestiones externas y no de código, **la fase 1 ya empezó**: el arnés de validación del
 ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el reporte. De la fase 1 queda
-abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**,
-por su primer paso: el esquema de datos.
+abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**:
+el esquema de datos, y encima de él la ingesta, que ya recibe lotes de equipos autenticados. Lo que falta de
+la fase 2 es el cliente HTTP del simulador y el worker que convierte eventos en casos.
+
+### Hecho el 9 de diciembre
+
+**La ingesta recibe.** `platform/swq_platform/ingest_api/` tiene los dos endpoints que un aparato en una
+cabina ajena puede tocar —`POST /v1/token` y `POST /v1/eventos`— montados sobre el andamiaje común de
+`shared/`. Son 651 pruebas en el repositorio; 32 nuevas en `platform/tests/test_ingesta.py`, contra Postgres
+de verdad y por HTTP de verdad.
+
+Primero el andamiaje, que es lo que `ingest-api` y `ops-api` tienen que hacer igual: la fábrica de la
+aplicación, la configuración perezosa, el identificador de petición, el registro en JSON, la forma de un
+error, el tope del cuerpo y una transacción por petición. No sabe qué es un evento ni qué es un caso, y esa
+ignorancia es lo que permite que los dos servicios lo compartan. De ahí salieron dos ADR, y los dos
+documentan una trampa que **no produce ningún error**: el 025, que un `async def` con una consulta
+bloqueante adentro funciona en pruebas y detiene el proceso entero bajo carga sin que ninguna consulta se
+vea lenta; y el 026, que un mensaje de error en texto libre convierte cada corrección de redacción en un
+cambio de comportamiento del firmware instalado, porque del otro lado hay un Android que decide comparando
+cadenas.
+
+Después la ingesta, y las dos decisiones que la definen:
+
+- **El token es opaco y se verifica contra la base, no un JWT** (ADR 027). Lo que se compra con la consulta
+  por petición es que revocar un equipo robado valga desde la petición siguiente, en vez de desde que venza
+  su token — y cerrar esa ventana con un JWT exige la misma consulta que el JWT existía para evitar. La
+  credencial de larga vida va con `scrypt` y los parámetros guardados dentro del hash; el token va con
+  `sha256`, porque son 32 bytes aleatorios y no hay diccionario que probar contra ellos. El rechazo viene en
+  tres formas porque el equipo hace tres cosas distintas: `credencial-invalida` y `token-vencido` mandan a
+  pedir un token nuevo, y `equipo-revocado` manda a **dejar de hablar**. Un equipo que no existe recibe
+  exactamente la misma respuesta que uno con el secreto malo, y se verifica siempre contra un hash de
+  relleno antes de mirar el resultado: distinguirlos diría qué equipos existen.
+- **El lote se acepta por evento, y un rechazo definitivo se dice explícito** (ADR 028). Esto salió de un
+  borde del ADR 020 que no se ve hasta escribir el endpoint: su regla —lo que no se confirma vuelve a la
+  cola— supone que todo lo no confirmado algún día entra, y un evento que un bug de firmware dejó inválido
+  no entra nunca. Sin un rechazo explícito, un campo mal llena el outbox del aparato y empieza a descartar
+  eventos buenos, así que un bug de un campo se convierte en pérdida de datos. Y un duplicado va en
+  `accepted`, no en `rejected`: si no, el único lote que importa —el que se reintenta después de un corte—
+  sería el que falla.
+
+Tres cosas que costaron encontrar y quedan escritas donde se van a volver a necesitar:
+
+- **Declarar el cuerpo como `bytes` en la firma no alcanza.** Con `Content-Type: application/json` FastAPI
+  parsea primero y valida después, así que lo que llega a la firma es una lista y la validación contra
+  `bytes` falla con un 422 antes de entrar al endpoint. El texto original de cada evento hace falta
+  —`unknown_events.raw_json` guarda lo que llegó byte por byte— así que el cuerpo se lee de la petición con
+  una dependencia `async`, y la mezcla es correcta: leer el cuerpo es E/S no bloqueante y va en el bucle de
+  eventos, las consultas son bloqueantes y van en el pool de hilos (ADR 025).
+- **`on conflict (event_id)` no atrapa una violación de `(device_id, seq)` con un `event_id` distinto.** Esa
+  no es el conflicto declarado y aborta la sentencia entera, así que el lote completo va en un `savepoint`
+  y, si cae, se rehace fila por fila con el suyo: sólo cae la mala. Firmware que reusó una secuencia no
+  arrastra al lote.
+- **`events.shift_id` es una llave foránea y el `shift_start` no siempre viene en el mismo lote.** Cuando
+  falta, se crea un turno mínimo, y queda sin `driver_ref` a propósito: la ingesta no tiene `update` sobre
+  esa columna (ADR 024), el dato está en el payload del evento que sí se guardó, y reconciliarlo es trabajo
+  del worker, que es quien puede escribir ahí.
+
+Y una prueba que vale la pena nombrar porque cubre el único hueco que las otras 31 dejaban: todas corren
+como superusuario, así que no dicen nada sobre lo que de verdad separa a este servicio de los demás —sus
+permisos en Postgres. `test_los_permisos_de_la_ingesta_alcanzan_para_el_camino_completo` levanta la
+aplicación con el rol `swq_ingesta` y le manda un lote que toca ocho tablas. Basta que a una le falte un
+`insert` o una columna en el `update` para que el lote entero se caiga en producción y en ninguna prueba.
+
+### Hecho el 5 y el 8 de diciembre
+
+- **El protocolo de grabación propia** (`docs/GRABACION.md`): qué cumple cada uno de los seis clips, el
+  comando de `ffmpeg` que da frame rate constante, el guion y dónde van los archivos. De paso, una
+  corrección en el contrato: la escala KSS tiene **nueve** puntos, no diez, y el enum de los tres lenguajes
+  se arregló con ella.
+- **La hoja de campo, y cómo imprimirla** (`docs/GRABACION_PASO_A_PASO.md` y `scripts/hacer_pdf.py`). La
+  planilla de KSS del ADR 022 se llena en el carro, cada diez minutos, mientras se graba: en el celular no
+  se llena, así que se imprime. El script es stdlib pura y escribe el PDF sin dependencias.
+
+**El video no entra al repositorio.** Es la cara de quien graba, que es dato biométrico bajo la Ley 1581:
+se queda en el disco de quien grabó, no se le hace `git add` y no se sube a ningún servicio. En `.gitignore`
+desde el principio, y conviene que siga siendo una decisión consciente y no un olvido.
 
 ### Hecho el 4 de diciembre
 
@@ -440,10 +514,11 @@ arrancó** por donde no depende de nadie:
 | Paso de la fase 2 | Estado |
 |---|---|
 | Esquema de datos con migraciones | **Hecho.** Catorce tablas, dos migraciones, 54 pruebas contra Postgres; ADR 023 y 024 |
-| API de ingesta sobre el andamiaje de `shared/` | Lo siguiente. Fábrica de la aplicación, identificador de petición, manejadores de error, configuración perezosa |
-| Identidad del equipo: credencial propia y token corto | Es la puerta que los permisos de la base **no** cierran (ADR 024): un servicio comprometido todavía puede escribir como si fuera un equipo |
-| Ingesta idempotente con detección de huecos de `seq` | La llave de idempotencia ya existe en el esquema; falta el camino que la usa |
-| Cliente de envío del simulador, y la prueba de modo avión en CI | El simulador ya produce los eventos; falta que los entregue por HTTP |
+| API de ingesta sobre el andamiaje de `shared/` | **Hecho.** `shared/` con la fábrica, el identificador de petición, el registro, la forma del error y el tope del cuerpo; ADR 025 y 026 |
+| Identidad del equipo: credencial propia y token corto | **Hecho.** `scrypt` sobre el secreto, token opaco de una hora verificado contra la base, y revocación que vale desde la petición siguiente (ADR 027) |
+| Ingesta idempotente con detección de huecos de `seq` | **Hecho.** Idempotente por `event_id`, el lote se acepta por evento (ADR 028), los huecos van al outbox por rangos y los tipos desconocidos se guardan textuales |
+| Cliente de envío del simulador, y la prueba de modo avión en CI | Lo siguiente. El simulador ya produce los eventos y ya hay endpoint que los recibe; falta el `Transporte` que hable HTTP |
+| Worker: de evento aceptado a caso | Después. El outbox del servidor ya se llena —`event_ingested` y `sequence_gap`—, y nadie lo lee todavía |
 
 ### Cómo se trabaja en este repositorio
 
@@ -538,8 +613,10 @@ directo a `main`.
 - [ ] Pedir cotización a un vendedor comercial de datasets DMS, para tener el precio de la vía limpia.
 - [ ] Conseguir una flota o un vehículo con conductor para grabar (se necesita en la fase 6).
 - [ ] **Grabar los seis clips de webcam.** El protocolo está escrito desde el 5 de diciembre en
-      `docs/GRABACION.md`: qué cumple cada clip, el comando de `ffmpeg` que da frame rate constante, el
-      guion de los seis y dónde van los archivos. Son unos veinte minutos de grabación y desbloquean el
+      `docs/GRABACION.md` —qué cumple cada clip, el comando de `ffmpeg` que da frame rate constante, el
+      guion de los seis y dónde van los archivos— y el paso a paso para hacerlo sin leer nada más está en
+      `docs/GRABACION_PASO_A_PASO.md`, que `python scripts/hacer_pdf.py` convierte en el PDF de la hoja de
+      campo para llevar impresa. Son unos veinte minutos de grabación y desbloquean el
       paso 4 de la fase 1. Sirven para la geometría y para CI, **no** para afirmar una tasa de somnolencia.
 - [ ] **Decidir quién es el segundo etiquetador.** El criterio ya está escrito (`docs/ETIQUETADO.md`) y la
       cuenta del acuerdo lleva semanas hecha; lo que falta es una segunda persona que marque los mismos
