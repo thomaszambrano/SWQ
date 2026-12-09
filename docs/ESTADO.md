@@ -16,15 +16,48 @@ externos y necesita dos decisiones que no puedo tomar yo.
 Como 0.6 depende de gestiones externas y no de código, **la fase 1 ya empezó**: el arnés de validación del
 ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el reporte. De la fase 1 queda
 abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**:
-el esquema de datos, y encima de él la ingesta, que ya recibe lotes de equipos autenticados. Lo que falta de
-la fase 2 es el cliente HTTP del simulador y el worker que convierte eventos en casos.
+el esquema de datos, encima de él la ingesta, y encima de los dos un equipo simulado que ya entrega por HTTP
+de verdad. Lo que falta de la fase 2 es el worker que convierte eventos aceptados en casos.
 
 ### Hecho el 9 de diciembre
 
+**El equipo simulado ya entrega por HTTP.** `simulator/swq_simulator/entrega.py` es el `Transporte` de
+verdad: pide su token de una hora, manda el lote a `POST /v1/eventos` y traduce el recibo. Son 672 pruebas
+en el repositorio; 19 nuevas del cliente y 2 de extremo a extremo.
+
+Lo que obligó a cambiar el protocolo del lado del equipo fue el ADR 028. El `Transporte` devolvía los ids
+aceptados, y con eso **el equipo no puede distinguir «todavía no entró» de «no va a entrar nunca»**: un
+evento rechazado de forma definitiva volvía a la cola para siempre, ocupando el lugar de los que sí iban a
+entrar, que es justo la pérdida de datos que el ADR 028 existe para evitar. Así que ahora devuelve un
+`Recibo` y el lazo tiene **tres finales**: lo confirmado se borra, lo que el servidor **no menciona** vuelve
+a la cola, y lo rechazado se borra contándolo aparte de los descartes por cola llena —sumarlos escondería
+cuál de los dos está pasando—. El cuarto final es el `403`: el equipo revocado deja de hablar y no vuelve.
+
+Dos decisiones de implementación que valen una línea:
+
+- **`urllib` y no `httpx`.** `swq-simulator` sigue sin dependencias de ejecución, porque lo que corre acá es
+  lo que un Android con poco disco puede correr. El efecto secundario conviene: la prueba de extremo a
+  extremo necesita un socket de verdad, así que prueba la serialización, las cabeceras y los códigos como
+  van a viajar, en vez de un atajo en memoria.
+- **El `413` se reencola, no se descarta.** Un lote más largo que el tope del servidor no va a entrar nunca
+  con ese tamaño, así que descartarlo parece pragmático — y sería perder datos por una discrepancia de
+  configuración entre el firmware y el servidor, que es la pérdida que nadie nota hasta que hace falta el
+  video. Se reintenta con espera y el hueco en `seq` hace visible el problema: alguien tiene que bajar
+  `tamano_lote`, y no es el equipo.
+
+**Y la prueba de modo avión**, que es la que ninguna de las otras podía hacer: dos horas de turno con la
+señal caída, con la cola más chica que lo que el turno produce, y después el drenaje. Corre el simulador
+contra la ingesta real por un socket —`Equipo → urllib → uvicorn → FastAPI → SQLAlchemy → Postgres`, sin un
+doble en el medio— y verifica en la base lo que el ADR 020 promete: que **ninguna detección se perdió**, que
+lo que se perdió fueron latidos, que el hueco en `seq` está explicado por un `device_fault` con
+`fault=storage_full`, y que la ingesta anunció cada evento una sola vez. Vive en `platform/tests/` porque
+necesita Postgres, e importa `swq_simulator`; el simulador no importa `swq_platform` ni sabe que existe
+(ADR 021). CI ya la corre: el trabajo de Python corre `uv run pytest` en la raíz.
+
 **La ingesta recibe.** `platform/swq_platform/ingest_api/` tiene los dos endpoints que un aparato en una
 cabina ajena puede tocar —`POST /v1/token` y `POST /v1/eventos`— montados sobre el andamiaje común de
-`shared/`. Son 651 pruebas en el repositorio; 32 nuevas en `platform/tests/test_ingesta.py`, contra Postgres
-de verdad y por HTTP de verdad.
+`shared/`. Son 32 pruebas nuevas en `platform/tests/test_ingesta.py`, contra Postgres de verdad y por HTTP
+de verdad.
 
 Primero el andamiaje, que es lo que `ingest-api` y `ops-api` tienen que hacer igual: la fábrica de la
 aplicación, la configuración perezosa, el identificador de petición, el registro en JSON, la forma de un
@@ -517,8 +550,8 @@ arrancó** por donde no depende de nadie:
 | API de ingesta sobre el andamiaje de `shared/` | **Hecho.** `shared/` con la fábrica, el identificador de petición, el registro, la forma del error y el tope del cuerpo; ADR 025 y 026 |
 | Identidad del equipo: credencial propia y token corto | **Hecho.** `scrypt` sobre el secreto, token opaco de una hora verificado contra la base, y revocación que vale desde la petición siguiente (ADR 027) |
 | Ingesta idempotente con detección de huecos de `seq` | **Hecho.** Idempotente por `event_id`, el lote se acepta por evento (ADR 028), los huecos van al outbox por rangos y los tipos desconocidos se guardan textuales |
-| Cliente de envío del simulador, y la prueba de modo avión en CI | Lo siguiente. El simulador ya produce los eventos y ya hay endpoint que los recibe; falta el `Transporte` que hable HTTP |
-| Worker: de evento aceptado a caso | Después. El outbox del servidor ya se llena —`event_ingested` y `sequence_gap`—, y nadie lo lee todavía |
+| Cliente de envío del simulador, y la prueba de modo avión en CI | **Hecho.** `entrega.py` con `urllib`, cero dependencias de ejecución; y `platform/tests/test_modo_avion.py`, dos horas de turno sin señal contra la ingesta real por un socket |
+| Worker: de evento aceptado a caso | **Lo siguiente.** El outbox del servidor ya se llena —`event_ingested` y `sequence_gap`—, y nadie lo lee todavía |
 
 ### Cómo se trabaja en este repositorio
 

@@ -2,10 +2,16 @@
 
 Dos piezas y una regla.
 
-El **transporte** es un protocolo con un solo método: recibe un lote y devuelve los
-`event_id` que el servidor aceptó. Lo que no vuelve en la respuesta, el equipo lo reencola.
-Que la confirmación sea por id y no un simple "ok" es lo que permite un lote parcialmente
-aceptado sin perder ni duplicar: el servidor dice exactamente qué guardó.
+El **transporte** es un protocolo con un solo método: recibe un lote y devuelve un recibo
+con los `event_id` que el servidor aceptó y los que rechazó de forma definitiva. Lo que no
+aparece en ninguna de las dos listas, el equipo lo reencola. Que la confirmación sea por id
+y no un simple "ok" es lo que permite un lote parcialmente aceptado sin perder ni duplicar:
+el servidor dice exactamente qué guardó.
+
+El rechazo va aparte y no mezclado con lo aceptado (ADR 028). Un evento que un bug de
+firmware dejó inválido no va a entrar nunca, así que el equipo lo borra —si lo reencolara,
+llenaría la cola y empezaría a descartar eventos buenos— pero lo cuenta como pérdida, que
+es distinto de haberlo entregado.
 
 El **servidor en memoria** es el otro lado, con la única lógica que importa para probar al
 equipo: deduplicar por `event_id`. No es la plataforma —esa se construye en la fase 2— pero
@@ -17,6 +23,7 @@ auditar un equipo que afirma ser otro, y acá se usa sólo para agrupar. Lo dice
 """
 
 from collections import defaultdict
+from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Protocol
 from uuid import UUID
@@ -33,11 +40,42 @@ class EnvioFallido(Exception):
     """
 
 
+class EquipoRevocado(Exception):
+    """El servidor dice que este equipo ya no es de la flota.
+
+    **No hereda de `EnvioFallido` a propósito.** Un envío fallido se reintenta; esto no se
+    reintenta nunca. Un equipo revocado que insiste es un aparato robado golpeando la puerta,
+    y el único comportamiento correcto es dejar de hablar (ADR 005, ADR 027).
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class Rechazo:
+    """Un evento que el servidor no va a aceptar nunca, con la razón."""
+
+    event_id: UUID | None
+    tipo: str
+    """El `type` estable del ADR 026, sin el prefijo: `evento-invalido`, `seq-repetida`."""
+    detalle: str
+
+
+@dataclass(frozen=True, slots=True)
+class Recibo:
+    """Qué pasó con cada evento del lote. Lo que no está en ninguna lista, se reencola."""
+
+    aceptados: tuple[UUID, ...] = ()
+    rechazados: tuple[Rechazo, ...] = field(default=())
+
+    @property
+    def ids_rechazados(self) -> tuple[UUID, ...]:
+        return tuple(r.event_id for r in self.rechazados if r.event_id is not None)
+
+
 class Transporte(Protocol):
     """Lo mínimo que el equipo necesita para entregar."""
 
-    def enviar(self, lote: tuple[Event, ...]) -> tuple[UUID, ...]:
-        """Entrega el lote y devuelve los `event_id` aceptados, o levanta `EnvioFallido`."""
+    def enviar(self, lote: tuple[Event, ...]) -> Recibo:
+        """Entrega el lote y devuelve su recibo, o levanta `EnvioFallido`."""
         ...
 
 
@@ -56,14 +94,14 @@ class ServidorEnMemoria:
         """Sobres recibidos, contando repetidos. Es el costo de reintentar."""
         self.duplicados = 0
 
-    def enviar(self, lote: tuple[Event, ...]) -> tuple[UUID, ...]:
+    def enviar(self, lote: tuple[Event, ...]) -> Recibo:
         for evento in lote:
             self.entregas += 1
             if evento.event_id in self.aceptados:
                 self.duplicados += 1
             else:
                 self.aceptados[evento.event_id] = evento
-        return tuple(evento.event_id for evento in lote)
+        return Recibo(aceptados=tuple(evento.event_id for evento in lote))
 
     # ------------------------------------------------------------------- interrogatorio
 

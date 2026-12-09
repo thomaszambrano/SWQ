@@ -97,6 +97,12 @@ class Outbox:
         self._en_vuelo: dict[UUID, Event] = {}
         self.descartados: Counter[str] = Counter()
         """Cuántos se tiraron, por tipo. Es lo que viaja en el `device_fault`."""
+        self.rechazados: Counter[str] = Counter()
+        """Cuántos borró el equipo porque el servidor los rechazó de forma definitiva, por
+        tipo. Separado de `descartados` a propósito: un descarte es una decisión del equipo
+        cuando se le llenó la cola y viaja en el `device_fault`; un rechazo es una decisión
+        del servidor y significa que el evento estaba mal. Sumarlos escondería cuál de los
+        dos está pasando."""
 
     # ------------------------------------------------------------------ inspección
 
@@ -182,6 +188,22 @@ class Outbox:
             if self._en_vuelo.pop(identificador, None) is not None:
                 confirmados += 1
         return confirmados
+
+    def rechazar(self, ids: Iterable[UUID]) -> int:
+        """El servidor los rechazó de forma definitiva: se borran y se cuentan como pérdida.
+
+        Se borran porque reintentarlos da el mismo resultado para siempre, y un evento que no
+        va a entrar nunca ocupa el lugar de los que sí (ADR 028). Y se cuentan porque la
+        diferencia entre «entregué 400 eventos» y «entregué 380 y perdí 20» es lo único que
+        hace visible un bug de firmware antes de que alguien lo reporte.
+        """
+        rechazados = [
+            evento
+            for identificador in ids
+            if (evento := self._en_vuelo.pop(identificador, None)) is not None
+        ]
+        self.rechazados.update(evento.kind for evento in rechazados)
+        return len(rechazados)
 
     def devolver(self, ids: Iterable[UUID]) -> int:
         """El envío falló: vuelven al frente de la cola, en su orden original.

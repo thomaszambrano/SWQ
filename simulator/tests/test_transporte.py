@@ -9,7 +9,7 @@ from swq_simulator import ServidorEnMemoria
 def test_lo_que_acepta_lo_confirma_por_id() -> None:
     servidor = ServidorEnMemoria()
     lote = (cierre(0), latido(1))
-    assert servidor.enviar(lote) == tuple(evento.event_id for evento in lote)
+    assert servidor.enviar(lote).aceptados == tuple(evento.event_id for evento in lote)
     assert len(servidor) == 2
 
 

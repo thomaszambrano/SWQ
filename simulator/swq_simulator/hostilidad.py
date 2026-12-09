@@ -8,8 +8,11 @@ en un camión. Lo que acá se simula es, una por una, cada falla que ya se sabe 
 - **La respuesta se corta después de entregar.** El servidor ya guardó y el equipo no se
   enteró: va a reenviar lo mismo. Es el caso que obliga a deduplicar por `event_id`, y el
   único que prueba de verdad que la entrega *al menos una vez* no duplica datos.
-- **El servidor acepta parte del lote.** Confirma por id, no con un "ok", así que lo no
-  confirmado vuelve. Un transporte que respondiera un booleano no podría expresar esto.
+- **El servidor acepta parte del lote.** Confirma por id, no con un "ok", así que lo que el
+  recibo no menciona vuelve. Un transporte que respondiera un booleano no podría expresar
+  esto. Ojo con la diferencia: acá el servidor **calla** sobre la cola del lote, que es
+  distinto de rechazarla —el rechazo es definitivo y lo borra (ADR 028)—. La red hostil no
+  rechaza nada: una red no opina sobre si un evento es válido.
 - **El lote llega desordenado.** `seq` existe justamente para que el orden de llegada no sea
   la historia: el servidor reordena, y si no lo hace, se nota acá.
 - **Un tipo de evento que el servidor no conoce** (`como_tipo_desconocido`): un equipo con
@@ -26,11 +29,10 @@ una prueba que un día falla sola y nadie sabe por qué.
 import json
 from dataclasses import dataclass
 from random import Random
-from uuid import UUID
 
 from swq_contracts import Event
 
-from .transporte import EnvioFallido, Transporte
+from .transporte import EnvioFallido, Recibo, Transporte
 
 SEMILLA = 20261203
 
@@ -73,7 +75,7 @@ class RedHostil:
         self.cortes = 0
         self.parciales = 0
 
-    def enviar(self, lote: tuple[Event, ...]) -> tuple[UUID, ...]:
+    def enviar(self, lote: tuple[Event, ...]) -> Recibo:
         self.intentos += 1
         if self._ocurre(self.hostilidad.perdida):
             self.perdidos += 1
