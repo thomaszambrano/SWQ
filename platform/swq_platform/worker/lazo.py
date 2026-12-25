@@ -38,6 +38,7 @@ from uuid import UUID
 from sqlalchemy import text
 
 from ..db.enums import TemaDeOutbox
+from .barrido import barrer
 from .casos import agrupar
 from .huecos import revisar_hueco
 
@@ -77,12 +78,16 @@ class Tanda:
 
 
 class TemaSinManejador(Exception):
-    """Un tema del outbox que nadie atiende todavía: `device_silent`, `case_sla_due`.
+    """Un tema del outbox que nadie atiende.
 
-    Se trata como un fallo y no como un éxito a propósito. Marcar la fila publicada la
-    borraría de la cola sin que nadie la haya atendido; dejarla pendiente la deja contada en
-    `attempts` y visible en la tabla, y el día que se escriba el manejador, lo acumulado se
-    procesa.
+    Hoy no hay ninguno: el vocabulario tiene dos temas y los dos tienen manejador desde el
+    ADR 031, que sacó `device_silent` y `case_sla_due` de la lista en vez de dejarlos
+    esperando uno. Esto es la red para el día que alguien agregue un tema a la restricción
+    antes de escribir su manejador.
+
+    Es un fallo y no un éxito a propósito. Marcar la fila publicada la borraría de la cola
+    sin que nadie la haya atendido; dejarla pendiente la deja contada en `attempts` y
+    visible en la tabla, y el día que se escriba el manejador, lo acumulado se procesa.
     """
 
 
@@ -109,17 +114,27 @@ def correr(
     *,
     parar: Callable[[], bool],
     dormir: Callable[[float], None] = time.sleep,
+    reloj: Callable[[], float] = time.monotonic,
 ) -> None:
-    """Pasadas hasta que `parar()` diga que sí.
+    """Pasadas hasta que `parar()` diga que sí, con el barrido en su propio intervalo.
 
     Duerme sólo si la pasada quedó vacía. Si procesó algo hay cola, y dormir con cola es
     latencia regalada: un caso crítico esperando cinco segundos porque el worker decidió
     descansar entre dos filas.
 
-    `parar` y `dormir` entran por parámetro porque son lo que una prueba tiene que poder
-    sustituir: con ellos adentro, probar el lazo exigiría señales y relojes de verdad.
+    El barrido va acá y no en una pasada aparte porque no es una fila: es el reloj (ADR 031).
+    Corre al arrancar y después cada `barrido.intervalo_s`, medido con `monotonic` y no con
+    la hora de pared, que puede saltar hacia atrás con un ajuste de NTP y dejar el barrido
+    dormido.
+
+    `parar`, `dormir` y `reloj` entran por parámetro porque son lo que una prueba tiene que
+    poder sustituir: con ellos adentro, probar el lazo exigiría señales y relojes de verdad.
     """
+    proximo_barrido = reloj()
     while not parar():
+        if reloj() >= proximo_barrido:
+            barrer(motor, regla)
+            proximo_barrido = reloj() + regla.barrido.intervalo_s
         tanda = una_pasada(motor, regla)
         if tanda.vacia:
             dormir(regla.intervalo_s)

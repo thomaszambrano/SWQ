@@ -29,7 +29,7 @@ en español.
 | `db/comparacion.py` | Cómo se compara el esquema declarado contra el de una base, en un solo lugar |
 | `db/dsn.py` | De dónde sale la cadena de conexión. Dos variables, porque son dos privilegios |
 | `db/migrar.py` | Correr las migraciones desde Python y no sólo desde la línea de comandos |
-| `db/migraciones/versions/` | `0001` el esquema, las particiones, los triggers y la siembra; `0002` los roles y los permisos; `0003` las credenciales y los tokens de los equipos; `0004` el rol del worker |
+| `db/migraciones/versions/` | `0001` el esquema, las particiones, los triggers y la siembra; `0002` los roles y los permisos; `0003` las credenciales y los tokens de los equipos; `0004` el rol del worker; `0005` el cierre por vencimiento |
 | `postgres.py` | Un Postgres efímero levantado con `initdb`, para pruebas y desarrollo sin Docker |
 
 Las dos decisiones de forma están en el [ADR 023](../docs/adr/023-el-sobre-en-columnas-el-payload-en-jsonb.md)
@@ -164,6 +164,23 @@ Dos temas, y nada más:
 | `worker/reglas.py` | La ventana, el tope, el escalón y los plazos; y de dónde salen (el entorno) |
 | `worker/turnos.py` | De `driver_ref` a `driver_id`: resolver la referencia que la ingesta dejó puesta |
 | `worker/huecos.py` | Si un hueco de `seq` tiene una falla del equipo que lo explique |
+| `worker/barrido.py` | El reloj: cerrar los casos vencidos que nadie atendió, que no entran por el `outbox` |
+
+Y una tercera cosa, que no es un tema y por eso no está en la tabla de arriba: **el barrido**
+([ADR 031](../docs/adr/031-el-barrido-del-reloj-no-pasa-por-el-outbox.md)). Una fila del `outbox` la escribe
+alguien en la misma transacción que hizo el efecto; que un caso venza su plazo no lo hace nadie, es algo que
+deja de pasar, así que no hay autor ni transacción que encole nada. El lazo barre al arrancar y después cada
+`SWQ_INTERVALO_DEL_BARRIDO_S`, con `monotonic` y no con la hora de pared, y cierra como `auto_closed` /
+`expired` los casos abiertos, sin asignar y sin acuse cuyo plazo venció hace más de `SWQ_TOPE_DE_ABANDONO_MIN`
+—doce horas: un cambio de turno entero sin que nadie los mirara—. Un caso vencido hace diez minutos no está
+abandonado, está tarde, y eso la cola de la consola ya lo muestra con un `where`.
+
+El cierre pasa por `swq_cerrar_caso_por_vencimiento`, una función `security definer` que crea la migración
+0005 y que sólo `swq_worker` puede ejecutar. No es un rodeo: el worker no tiene `update` sobre `state`,
+`resolved_at` ni `resolution_code`, y con esos tres grants podría resolver cualquier caso con cualquier
+código. Postgres no sabe restringir **valores** con un `grant`, pero sí sabe adjuntar el privilegio a una
+función, y el cuerpo de ésta es la restricción. Por eso `db/permisos.py` tiene un `FUNCIONES` además de las
+tablas y las columnas.
 
 Cinco decisiones de forma, que es donde se mete el error caro:
 
@@ -174,9 +191,10 @@ Cinco decisiones de forma, que es donde se mete el error caro:
    queda: hace falta saber cuántas veces se intentó algo que no sale.
 3. **La pasada lleva un cursor `id > :desde`.** Sin él, una fila que falla siempre es una fila que se
    reclama otra vez en el ciclo siguiente, y el lazo gira sobre ella sin tocar las que vienen detrás.
-4. **Un tema sin manejador es un fallo, no un éxito.** `device_silent` y `case_sla_due` todavía no tienen
-   quién los atienda; quedan pendientes y a la vista, en vez de publicarse como si alguien los hubiera
-   procesado.
+4. **Un tema sin manejador es un fallo, no un éxito.** Hoy no hay ninguno —el vocabulario tiene dos temas y
+   los dos se atienden—, y la excepción queda como la red para el día que alguien agregue un tema antes de
+   escribir su manejador: la fila queda pendiente y a la vista, en vez de publicarse como si alguien la
+   hubiera procesado.
 5. **El worker abre y agrava casos, pero no los cierra ni los asigna.** Es el reparto del ADR 024 llevado al
    rol `swq_worker`, y lo ejercitan las pruebas conectándose con él.
 
@@ -188,7 +206,8 @@ del peor evento y la cantidad la sube un escalón —nunca dos—, el plazo sale
 
 Los números se ajustan por entorno —`SWQ_VENTANA_DE_AGRUPACION_MIN`, `SWQ_TOPE_DEL_CASO_MIN`,
 `SWQ_EVENTOS_PARA_ESCALAR`, los tres `SWQ_SLA_*_MIN`, `SWQ_FILAS_POR_PASADA`,
-`SWQ_INTERVALO_DEL_WORKER_S`— y un valor mal escrito hace fallar el arranque en vez de volver al de fábrica:
+`SWQ_INTERVALO_DEL_WORKER_S`, `SWQ_TOPE_DE_ABANDONO_MIN`, `SWQ_CASOS_POR_BARRIDO`,
+`SWQ_INTERVALO_DEL_BARRIDO_S`— y un valor mal escrito hace fallar el arranque en vez de volver al de fábrica:
 un worker que agrupa con la ventana equivocada sin avisar es peor que uno que no arranca.
 
 ## Correr las pruebas

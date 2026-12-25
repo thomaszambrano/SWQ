@@ -32,6 +32,12 @@ comprometen.** De ahí salen las cuatro cosas que no son obvias:
   único con `update (driver_id) on shifts`: resolver el `driver_ref` que el equipo mandó al
   conductor de la flota es exactamente lo que el ADR 024 le prohíbe a la ingesta, y lo que
   la consola no debería tener que hacer a mano.
+- **Hay un privilegio que no está sobre una columna sino sobre una operación.** El worker
+  cierra por vencimiento los casos que nadie atendió (ADR 031), y eso es escribir `state`,
+  `resolved_at` y `resolution_code`: con esos tres grants podría resolver cualquier caso
+  con cualquier código. Postgres no sabe restringir valores con un `grant`, así que el
+  cierre va por una función `security definer` cuyo cuerpo **es** la restricción, y lo que
+  se concede es `execute` sobre ella. Están en `FUNCIONES`.
 """
 
 INGESTA = "swq_ingest"
@@ -42,6 +48,13 @@ ROLES = (INGESTA, CONSOLA, WORKER)
 SECUENCIAS = ("unknown_events_id_seq", "case_activities_id_seq", "outbox_id_seq")
 """Las secuencias que usan la ingesta y la consola. Van juntas porque las dos insertan en
 las tres tablas que las tienen."""
+
+FUNCIONES: dict[str, tuple[str, ...]] = {
+    "swq_cerrar_caso_por_vencimiento(uuid, timestamp with time zone)": (WORKER,),
+}
+"""Quién puede ejecutar qué. Una función `security definer` corre con los privilegios de
+quien la creó, así que el `execute` es el privilegio entero: lo que no está acá no lo tiene
+nadie, y la migración se lo quita a `public`, que lo recibe por omisión."""
 
 SECUENCIAS_DEL_WORKER = ("case_activities_id_seq",)
 """El worker sólo inserta en una tabla con secuencia: la auditoría del caso. No tiene la

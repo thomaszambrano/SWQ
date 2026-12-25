@@ -54,9 +54,16 @@ class AccionDeCaso(StrEnum):
 class TemaDeOutbox(StrEnum):
     """A qué se suscribe el worker. El outbox en la base existe para que un evento
     aceptado no se pierda si el worker está caído: es el mismo principio del outbox del
-    equipo (ADR 020), un nivel más arriba."""
+    equipo (ADR 020), un nivel más arriba.
+
+    Son dos y no cuatro desde el ADR 031. `device_silent` y `case_sla_due` estuvieron acá
+    desde la primera migración sin que nadie los escribiera, porque a los dos los dispara
+    el paso del tiempo y no una transacción: a las 10:05 nadie abre una conexión y sin
+    embargo el caso abierto a las 10:00 ya venció. Un tema que ningún autor puede encolar
+    no es un tema, y lo que hace falta ahí es un barrido —`worker/barrido.py`—, no una
+    fila. El día que haya a quién notificarle, esa sí es una transacción y vuelve a hacer
+    falta un tema.
+    """
 
     EVENT_INGESTED = "event_ingested"
     SEQUENCE_GAP = "sequence_gap"
-    DEVICE_SILENT = "device_silent"
-    CASE_SLA_DUE = "case_sla_due"

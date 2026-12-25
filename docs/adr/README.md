@@ -52,6 +52,7 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [028](028-el-lote-se-acepta-por-evento-y-el-rechazo-es-explicito.md) | El lote se acepta por evento, y un rechazo definitivo se dice explícito | 9 dic 2026 |
 | [029](029-el-worker-lee-el-outbox-de-la-base-no-una-cola-aparte.md) | El worker lee el outbox de la base con `skip locked`, no una cola aparte | 9 dic 2026 |
 | [030](030-un-caso-por-turno-y-ventana-y-la-cantidad-sube-un-escalon.md) | Un caso por turno y por ventana, y la cantidad sube un escalón de severidad | 9 dic 2026 |
+| [031](031-el-barrido-del-reloj-no-pasa-por-el-outbox.md) | El barrido del reloj no pasa por el outbox, y el equipo callado no es un aviso | 25 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -86,3 +87,12 @@ misma página, ya es una cola transaccional, y poner Redis encima reintroduce un
 pérdida que el outbox existe para cerrar. El 030 define la regla que §6 dejó escrita como pendiente —cuándo dos
 eventos son el mismo caso— y que decide si la cola de la consola se puede leer; es la decisión más visible del
 producto y la que hay que discutir con la primera flota.
+
+El 031 salió de ir a escribir los dos manejadores que le faltaban al 029 y descubrir que no había nada que
+escribir: a `case_sla_due` y a `device_silent` los dispara el paso del tiempo, y una fila del outbox la escribe
+alguien en la misma transacción que hizo el efecto. A las 10:05 nadie abre una conexión y sin embargo el caso
+crítico de las 10:00 ya venció; el hecho no tiene autor. Los dos temas salen del vocabulario, el vencimiento
+pasa a ser un barrido periódico del mismo proceso, y el equipo callado deja de producir nada —cerrarle el turno
+por silencio pelearía contra el outbox offline del 020, donde dos horas en modo avión se ven exactamente igual
+que un equipo muerto—. De paso aparece la tercera forma del permiso: ni tabla ni columna sino **operación**, una
+función `security definer` cuyo cuerpo es la restricción que un `grant` no sabe expresar.

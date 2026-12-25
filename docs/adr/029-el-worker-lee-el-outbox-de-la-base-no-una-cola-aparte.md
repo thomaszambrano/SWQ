@@ -57,6 +57,13 @@ El lazo es así, y cada pieza está donde está por una razón:
    quién los atienda. Sus filas suben `attempts` y no se publican, así que se ven en la tabla en vez de
    desaparecer. El día que se escriba el manejador, lo acumulado se procesa.
 
+> **Actualizado por el [ADR 031](031-el-barrido-del-reloj-no-pasa-por-el-outbox.md), 25 de diciembre de 2026.**
+> Nadie escribió nunca esos dos temas, y la razón resultó ser estructural: a los dos los dispara el paso del
+> tiempo y no una transacción, así que no hay quién los encole. Salieron del vocabulario, y lo que hacía falta
+> ahí era un barrido periódico —`worker/barrido.py`— en vez de una fila. El punto 5 sigue en pie como regla: el
+> vocabulario tiene hoy dos temas y los dos tienen manejador, y `TemaSinManejador` queda como la red para el
+> día que alguien agregue un tema antes de escribir el suyo.
+
 El orden es por `id`, que es la secuencia de inserción, y no por `created_at`: dos filas de la misma
 transacción tienen el mismo `created_at` al microsegundo y el orden quedaría indefinido.
 

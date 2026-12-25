@@ -28,6 +28,7 @@ from swq_platform.db.permisos import (
     COLUMNAS_ACTUALIZABLES,
     COLUMNAS_INSERTABLES,
     CONSOLA,
+    FUNCIONES,
     INGESTA,
     PERMISOS,
     ROLES,
@@ -102,16 +103,18 @@ def test_la_migracion_y_la_politica_dicen_lo_mismo() -> None:
     política es lo mismo que exigía la versión anterior de esta prueba, y además permite
     que haya migraciones futuras sin reescribirla.
     """
-    congelado, actualizables, insertables = _politica_congelada()
+    congelado, actualizables, insertables, funciones = _politica_congelada()
     assert congelado == PERMISOS
     assert actualizables == COLUMNAS_ACTUALIZABLES
     assert insertables == COLUMNAS_INSERTABLES
+    assert funciones == FUNCIONES
 
 
 def _politica_congelada() -> tuple[
     dict[str, dict[str, tuple[str, ...]]],
     dict[tuple[str, str], tuple[str, ...]],
     dict[tuple[str, str], tuple[str, ...]],
+    dict[str, tuple[str, ...]],
 ]:
     """La política tal como quedó concedida, juntando lo que congeló cada migración.
 
@@ -122,6 +125,7 @@ def _politica_congelada() -> tuple[
     permisos: dict[str, dict[str, tuple[str, ...]]] = {}
     actualizables: dict[tuple[str, str], tuple[str, ...]] = {}
     insertables: dict[tuple[str, str], tuple[str, ...]] = {}
+    funciones: dict[str, tuple[str, ...]] = {}
     guion = ScriptDirectory.from_config(configuracion())
     for revision in sorted(guion.get_revisions("heads"), key=lambda r: r.revision):
         for version in guion.iterate_revisions(revision.revision, "base"):
@@ -136,7 +140,8 @@ def _politica_congelada() -> tuple[
                 destino.update(tablas)
             actualizables.update(getattr(modulo, "COLUMNAS_ACTUALIZABLES", {}))
             insertables.update(getattr(modulo, "COLUMNAS_INSERTABLES", {}))
-    return permisos, actualizables, insertables
+            funciones.update(getattr(modulo, "FUNCIONES", {}))
+    return permisos, actualizables, insertables, funciones
 
 
 def test_los_permisos_concedidos_son_exactamente_los_declarados(motor: Engine) -> None:
@@ -172,6 +177,32 @@ def test_los_permisos_por_columna_son_exactamente_los_declarados(motor: Engine) 
             _comparar_columnas(conexion, rol, tabla, columnas, "update")
         for (rol, tabla), columnas in COLUMNAS_INSERTABLES.items():
             _comparar_columnas(conexion, rol, tabla, columnas, "insert")
+
+
+def test_el_execute_de_las_funciones_es_exactamente_el_declarado(motor: Engine) -> None:
+    """La otra forma del privilegio: no una columna sino una operación (ADR 031).
+
+    `public` entra en la lista de roles a revisar porque una función nace ejecutable por
+    `public`, y mientras eso no se revoque el `grant execute` al worker no restringe nada:
+    todos los roles dirían que sí, y lo dirían heredando.
+    """
+    sobrantes: list[str] = []
+    faltantes: list[str] = []
+    with motor.connect() as conexion:
+        for firma, autorizados in FUNCIONES.items():
+            for rol in (*ROLES, "public"):
+                tiene = bool(
+                    conexion.execute(
+                        text("select has_function_privilege(:r, :f, 'execute')"),
+                        {"r": rol, "f": firma},
+                    ).scalar()
+                )
+                if tiene and rol not in autorizados:
+                    sobrantes.append(f"{rol} execute {firma}")
+                if rol in autorizados and not tiene:
+                    faltantes.append(f"{rol} execute {firma}")
+    assert sobrantes == [], f"ejecución de sobra: {sobrantes}"
+    assert faltantes == [], f"ejecución que falta: {faltantes}"
 
 
 def test_nadie_mas_tiene_permisos_sobre_el_esquema(motor: Engine) -> None:
@@ -396,6 +427,34 @@ def test_el_worker_no_puede_resolver_un_caso(como: Como, sembrada: None) -> None
     se cierra solo es un caso que nadie atendió."""
     with como(WORKER) as conexion:
         _niega(conexion, "update cases set resolved_at = now()")
+
+
+def test_el_worker_cierra_por_vencimiento_lo_que_no_puede_resolver(
+    motor: Engine, como: Como, sembrada: None
+) -> None:
+    """La prueba de arriba y ésta son la misma decisión vista por los dos lados.
+
+    `update cases set resolved_at` se niega, y la misma escritura pasa cuando va por una
+    función que sólo la hace sobre un caso que nadie tocó en doce horas (ADR 031). El
+    privilegio está sobre la operación y no sobre la columna, que es la única forma que
+    tiene Postgres de restringir **valores**: con los tres grants, el worker podría resolver
+    cualquier caso con cualquier código.
+    """
+    with motor.begin() as administrador:
+        administrador.execute(text("update cases set sla_due_at = now() - interval '2 days'"))
+        caso = administrador.execute(text("select id from cases")).scalar_one()
+
+    with como(WORKER) as conexion:
+        cerrado = conexion.execute(
+            text("select swq_cerrar_caso_por_vencimiento(:c, now() - interval '1 day')"),
+            {"c": caso},
+        ).scalar_one()
+
+    assert cerrado is True
+    with motor.connect() as administrador:
+        estado = administrador.execute(text("select state, resolution_code from cases")).one()
+    assert estado.state == "auto_closed"
+    assert estado.resolution_code == "expired"
 
 
 def test_el_worker_no_puede_asignar_un_caso(como: Como, sembrada: None) -> None:

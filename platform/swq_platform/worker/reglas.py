@@ -92,10 +92,40 @@ class ReglaDeAgrupacion:
 
 
 @dataclass(frozen=True, slots=True)
+class ReglaDelBarrido:
+    """Cuándo un caso vencido pasa a estar abandonado (ADR 031).
+
+    Es la otra mitad del plazo. `ReglaDeAgrupacion` decide cuándo **vence** un caso, que es
+    lo que ordena la cola de la consola; esto decide cuándo el sistema deja de esperar a
+    que alguien lo atienda, que es lo único que una consulta no puede hacer sola.
+    """
+
+    tope_de_abandono: timedelta = timedelta(hours=12)
+    """Cuánto después del plazo se cierra solo un caso que nadie tocó.
+
+    Doce horas y no una: el caso tiene que haber pasado un cambio de turno entero sin que
+    nadie lo mirara. Un caso vencido hace diez minutos no está abandonado, está tarde, y eso
+    la cola ya lo muestra. Lo que se cierra es aquello por lo que ya nadie va a llamar:
+    marcarle a un conductor por un cabeceo de anteayer no es atender nada, y dejarlo en la
+    cola es cómo el despachador deja de leerla.
+    """
+
+    casos_por_barrido: int = 200
+    """Tope de casos que un barrido cierra. Es lo mismo que `filas_por_pasada` en el lazo:
+    que el barrido termine. Un worker que arranca después de una semana caído no se puede
+    quedar en el primero."""
+
+    intervalo_s: float = 60.0
+    """Cada cuánto se barre. Un minuto contra un tope de doce horas es de sobra, y es lo
+    bastante barato como para no pensarlo: una consulta por el índice `ix_cases_abiertos`."""
+
+
+@dataclass(frozen=True, slots=True)
 class ReglaDelWorker:
     """Todo lo que el proceso necesita saber, leído al arrancar y pasado a los manejadores."""
 
     agrupacion: ReglaDeAgrupacion = ReglaDeAgrupacion()
+    barrido: ReglaDelBarrido = ReglaDelBarrido()
 
     margen_del_hueco: int = 50
     """Cuántos `seq` a cada lado de un hueco se miran buscando la falla que lo explica.
@@ -128,6 +158,11 @@ class ReglaDelWorker:
                 sla_critico=_minutos(variables, "SLA_CRITICO_MIN", 5),
                 sla_advertencia=_minutos(variables, "SLA_ADVERTENCIA_MIN", 30),
                 sla_informativo=_minutos(variables, "SLA_INFORMATIVO_MIN", 240),
+            ),
+            barrido=ReglaDelBarrido(
+                tope_de_abandono=_minutos(variables, "TOPE_DE_ABANDONO_MIN", 720),
+                casos_por_barrido=_entero(variables, "CASOS_POR_BARRIDO", 200),
+                intervalo_s=_numero(variables, "INTERVALO_DEL_BARRIDO_S", 60.0),
             ),
             margen_del_hueco=_entero(variables, "MARGEN_DEL_HUECO", 50),
             filas_por_pasada=_entero(variables, "FILAS_POR_PASADA", 200),

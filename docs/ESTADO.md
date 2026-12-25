@@ -4,7 +4,7 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 
 ---
 
-## Última actualización: 9 de diciembre de 2026
+## Última actualización: 25 de diciembre de 2026
 
 ### Dónde vamos
 
@@ -17,8 +17,45 @@ Como 0.6 depende de gestiones externas y no de código, **la fase 1 ya empezó**
 ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el reporte. De la fase 1 queda
 abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**:
 el esquema de datos, encima de él la ingesta, encima de los dos un equipo simulado que ya entrega por HTTP
-de verdad, y el worker que convierte eventos aceptados en casos. Lo que falta de la fase 2 es la API de la
-consola y la consola misma: hay casos en la base y todavía nadie que los mire.
+de verdad, y el worker que convierte eventos aceptados en casos y cierra los que nadie atendió. Lo que falta
+de la fase 2 es la API de la consola y la consola misma: hay casos en la base y todavía nadie que los mire.
+
+### Hecho el 25 de diciembre
+
+**El worker también cierra lo que nadie atendió.** Son 751 pruebas en el repositorio; 27 nuevas, 21 de ellas
+del barrido.
+
+Esto empezó como «escribir los dos manejadores que faltan» y terminó en que no había nada que escribir
+([ADR 031](adr/031-el-barrido-del-reloj-no-pasa-por-el-outbox.md)). `case_sla_due` y `device_silent` estaban
+en el vocabulario del outbox desde la primera migración y nadie los había escrito nunca, y la razón resultó
+ser estructural: **una fila del outbox la escribe alguien en la misma transacción que hizo el efecto**, y a
+esos dos los dispara el paso del tiempo. A las 10:05 nadie abre una conexión y sin embargo el caso crítico de
+las 10:00 lleva cinco minutos vencido; el hecho no tiene autor. Los dos temas salieron de la restricción, y lo
+que hacía falta ahí era un barrido.
+
+El barrido corre en el mismo proceso, con su propio intervalo, y hace lo único que una consulta no puede
+hacer: **cambiar de estado exactamente una vez.** Que la cola de la consola muestre lo vencido es un `where`;
+que el caso abandonado se cierre como `auto_closed` / `expired`, quede contado como falla operativa y aparezca
+fechado en la auditoría, no. El umbral es de doce horas después del plazo y no de una: un caso vencido hace
+diez minutos no está abandonado, está tarde, y lo que se cierra es aquello por lo que ya nadie va a llamar
+—marcarle a un conductor por un cabeceo de anteayer no es atender nada, y dejarlo en la cola es cómo el
+despachador deja de leerla—.
+
+De ahí salió la tercera forma del permiso, que es la parte que no se veía venir. El worker no puede resolver
+casos (ADR 024), así que no tiene `update` sobre `state`, `resolved_at` ni `resolution_code`; concederle esas
+tres columnas le daría la capacidad de resolver cualquier caso con cualquier código. **Postgres no sabe
+restringir valores con un `grant`, pero sí sabe adjuntar el privilegio a una función**, así que el cierre pasa
+por `swq_cerrar_caso_por_vencimiento`, una función `security definer` cuyo cuerpo **es** la restricción: cierra
+con un solo estado y un solo código, y sólo si nadie tocó el caso. `db/permisos.py` tiene ahora un `FUNCIONES`
+junto a las tablas y las columnas, con su prueba de totalidad: `update cases set resolved_at = now()` sigue
+respondiendo `permission denied`, y la misma escritura pasa por la función.
+
+**Lo que deliberadamente no hace:** el equipo callado no produce nada. Cerrarle el turno por silencio pelearía
+contra el outbox offline del ADR 020 —en la prueba de modo avión, dos horas sin señal se ven exactamente igual
+que un equipo muerto—, y estamparle un `ended_at` a un turno vivo dejaría los eventos siguientes colgando de un
+turno cerrado. El cierre por silencio es una **conjetura**, y antes de escribirlo hace falta una regla para
+cuándo el equipo reaparece. «Qué equipos llevan callados demasiado tiempo» ya se responde con un `where` sobre
+`device_health`, que la ingesta mantiene al día desde los latidos; eso le toca a la consola.
 
 ### Hecho el 9 de diciembre
 
@@ -58,7 +95,8 @@ Tres decisiones de implementación que valen una línea:
   pasada: la próxima arranca de cero y la reintenta.
 - **Un tema sin manejador es un fallo, no un éxito.** `device_silent` y `case_sla_due` todavía no tienen
   quién los atienda. Publicarlos sería decir que se procesaron; quedan pendientes, con su `attempts`
-  subiendo, y por lo tanto a la vista.
+  subiendo, y por lo tanto a la vista. *(El 25 de diciembre esos dos temas salieron del vocabulario: ver
+  arriba y el ADR 031. La regla sigue en pie para cualquier tema nuevo.)*
 
 El worker también resuelve `shifts.driver_ref` → `driver_id`, el cabo que la ingesta dejó suelto, y tiene su
 propio rol `swq_worker`: puede abrir y agravar casos, pero no cerrarlos ni asignarlos, y no ve la telemetría.
@@ -594,12 +632,13 @@ arrancó** por donde no depende de nadie:
 
 | Paso de la fase 2 | Estado |
 |---|---|
-| Esquema de datos con migraciones | **Hecho.** Catorce tablas, cuatro migraciones, 54 pruebas contra Postgres; ADR 023 y 024 |
+| Esquema de datos con migraciones | **Hecho.** Catorce tablas, cinco migraciones, 55 pruebas contra Postgres; ADR 023 y 024 |
 | API de ingesta sobre el andamiaje de `shared/` | **Hecho.** `shared/` con la fábrica, el identificador de petición, el registro, la forma del error y el tope del cuerpo; ADR 025 y 026 |
 | Identidad del equipo: credencial propia y token corto | **Hecho.** `scrypt` sobre el secreto, token opaco de una hora verificado contra la base, y revocación que vale desde la petición siguiente (ADR 027) |
 | Ingesta idempotente con detección de huecos de `seq` | **Hecho.** Idempotente por `event_id`, el lote se acepta por evento (ADR 028), los huecos van al outbox por rangos y los tipos desconocidos se guardan textuales |
 | Cliente de envío del simulador, y la prueba de modo avión en CI | **Hecho.** `entrega.py` con `urllib`, cero dependencias de ejecución; y `platform/tests/test_modo_avion.py`, dos horas de turno sin señal contra la ingesta real por un socket |
 | Worker: de evento aceptado a caso | **Hecho.** Lee el outbox con `skip locked`, una fila por transacción (ADR 029); agrupa por turno y ventana con la cantidad subiendo un escalón (ADR 030); rol `swq_worker` propio |
+| Worker: el barrido del reloj | **Hecho.** Cierra como `auto_closed` / `expired` los casos vencidos que nadie atendió en doce horas, por fuera del outbox y con el permiso sobre una función y no sobre las columnas (ADR 031) |
 | API de la consola, y la consola | **Lo siguiente.** Hay casos en la base, con su severidad y su plazo, y todavía nadie que los mire |
 
 ### Cómo se trabaja en este repositorio

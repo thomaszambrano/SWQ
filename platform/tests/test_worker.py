@@ -22,7 +22,7 @@ import pytest
 from sqlalchemy import Engine, text
 
 from swq_platform.worker import Efecto, ReglaDeAgrupacion, ReglaDelWorker, Veredicto, una_pasada
-from swq_platform.worker.lazo import correr
+from swq_platform.worker.lazo import Aviso, TemaSinManejador, _manejar, correr
 
 from . import filas
 
@@ -375,12 +375,35 @@ def test_lo_publicado_no_se_vuelve_a_procesar(motor: Engine, turno: UUID) -> Non
     assert len(_casos(motor)) == 1
 
 
-def test_un_tema_sin_manejador_no_se_publica(motor: Engine) -> None:
-    """`device_silent` todavía no tiene quién lo atienda. Marcarlo publicado lo borraría de
-    la cola sin que nadie lo haya mirado; dejarlo pendiente lo deja contado y visible."""
+def test_un_tema_sin_manejador_es_un_fallo(motor: Engine) -> None:
+    """El aviso se fabrica en vez de escribirse porque hoy no hay ningún tema sin manejador:
+    desde el ADR 031 el vocabulario tiene dos y los dos se atienden, y la restricción de la
+    0005 no deja insertar ninguno más.
+
+    Lo que se afirma es la red para el día que alguien agregue un tema antes que su
+    manejador. Marcar la fila publicada la borraría de la cola sin que nadie la haya mirado;
+    que el manejador levante la deja pendiente, contada y visible.
+    """
+    inventado = Aviso(
+        id=1,
+        topic="algo_que_nadie_atiende",
+        event_id=None,
+        device_id=None,
+        payload={},
+        attempts=0,
+    )
+
+    with motor.begin() as conexion, pytest.raises(TemaSinManejador):
+        _manejar(conexion, inventado, regla())
+
+
+def test_un_aviso_de_evento_sin_evento_no_se_publica(motor: Engine) -> None:
+    """Un `event_ingested` sin `event_id` no se puede atender: el manejador no sabe qué
+    agrupar. Es el fallo que sí puede existir en la tabla, y termina igual que cualquier
+    otro —pendiente y con un intento contado—."""
     with motor.begin() as conexion:
         filas.equipo(conexion)
-        filas.aviso(conexion, topic="device_silent", event_id=None)
+        filas.aviso(conexion, event_id=None)
 
     tanda = una_pasada(motor, regla())
 
@@ -395,7 +418,7 @@ def test_una_fila_que_falla_no_detiene_la_pasada(motor: Engine, turno: UUID) -> 
     """El cursor `id > :desde` es lo que hace esto posible. Sin él, la fila que acaba de
     fallar vuelve a ser la siguiente y el worker gira sobre ella sin avanzar."""
     with motor.begin() as conexion:
-        filas.aviso(conexion, topic="device_silent", event_id=None)
+        filas.aviso(conexion, event_id=None)
     _detectar(motor, turno=turno, seq=1)
 
     tanda = una_pasada(motor, regla())
