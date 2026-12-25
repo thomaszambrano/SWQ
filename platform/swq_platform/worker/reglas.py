@@ -25,11 +25,15 @@ from typing import Self
 
 from swq_contracts import Severity
 
+from ..db.enums import ORDEN_DE_SEVERIDAD
+
 PREFIJO = "SWQ_"
 
-ORDEN = (Severity.INFO, Severity.WARNING, Severity.CRITICAL)
-"""De menos a más grave. Es el orden que `severidad_del_caso` usa para decir «el peor», y
-está acá porque el contrato declara los tres valores pero no que uno sea mayor que otro."""
+ORDEN = ORDEN_DE_SEVERIDAD
+"""De menos a más grave. Es el orden que `severidad_del_caso` usa para decir «el peor».
+
+Vive en `db/enums.py` y no acá porque la cola de `ops-api` ordena por lo mismo: el contrato
+declara los tres valores pero no que uno sea mayor que otro, y esa opinión es una sola."""
 
 
 @dataclass(frozen=True, slots=True)

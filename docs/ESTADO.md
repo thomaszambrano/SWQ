@@ -17,10 +17,56 @@ Como 0.6 depende de gestiones externas y no de código, **la fase 1 ya empezó**
 ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el reporte. De la fase 1 queda
 abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**:
 el esquema de datos, encima de él la ingesta, encima de los dos un equipo simulado que ya entrega por HTTP
-de verdad, y el worker que convierte eventos aceptados en casos y cierra los que nadie atendió. Lo que falta
-de la fase 2 es la API de la consola y la consola misma: hay casos en la base y todavía nadie que los mire.
+de verdad, el worker que convierte eventos aceptados en casos y cierra los que nadie atendió, y desde hoy
+`ops-api`, que es la cola por la que alguien los mira. Lo que falta de la fase 2 es la consola misma, y lo
+que falta de `ops-api` es la puerta: las transiciones del caso necesitan saber quién es el actor, y la
+autenticación de usuarios es de la fase 4.
 
 ### Hecho el 25 de diciembre
+
+**Ya hay por dónde mirar los casos.** Son 789 pruebas en el repositorio; 38 nuevas, 34 de ellas de la cola.
+
+`ops-api` existe y sirve dos endpoints de lectura: `GET /v1/casos`, que es la pantalla principal de la
+consola, y `GET /v1/casos/{caso}`, que trae el caso con la evidencia que lo compone —cada evento con su
+payload entero— y su auditoría. El plan describía la cola en seis palabras, «ordenada por severidad y SLA», y
+esas seis palabras escondían dos preguntas ([ADR 032](adr/032-la-cola-ordena-por-severidad-y-pagina-por-llave.md)).
+
+La primera es **cuál de los dos manda.** A las 10:04 la cola puede tener un `info` que venció a las 08:00 y un
+`critical` que vence a las 10:08, y no hay orden que ponga a los dos primero. La respuesta no sale de la
+técnica sino de qué mide cada cosa: el plazo mide una promesa nuestra, y la severidad mide lo que le puede
+estar pasando a alguien a 90 km/h. Manda la severidad; el vencimiento desempata dentro de ella, y `overdue`
+viaja como bandera y como filtro pero no como criterio de orden. Un detalle que parecía de implementación y no
+lo era: `severity` es texto, así que el orden alfabético dice `critical < info < warning`, casi exactamente el
+inverso del que importa — el rango lo arma un `case` construido desde `ORDEN_DE_SEVERIDAD`, que por eso se mudó
+de `worker/reglas.py` a `db/enums.py` y ahora lo comparten el worker y la cola.
+
+La segunda es **cómo se recorre una lista que se mueve mientras alguien la trabaja.** El `limit/offset` de
+siempre supone que no se mueve, y acá se mueve por diseño: mientras el operador lee la página 1, el worker
+abre dos críticos, todo baja dos lugares y la página 2 repite dos casos y nunca muestra los dos que quedaron
+en los lugares 51 y 52. Peor que la repetición es el salto: un caso que nadie vio porque entró uno más grave.
+La paginación va por llave —el valor exacto de `(severidad, vencimiento, id)`, que es exactamente el orden— y
+el cursor se compara como una fila. De ahí sale la única sutileza del SQL: el vencimiento se normaliza con
+`coalesce(sla_due_at, 'infinity')` porque una fila con un nulo adentro no se compara, devuelve `null`, y la
+paginación se detendría en el primer caso sin plazo. Tampoco hay total: un `count(*)` sobre la cola filtrada
+es un segundo recorrido completo para un número que envejece antes de llegar a la pantalla, y a quien trabaja
+una cola le hace falta qué sigue, no cuántos faltan.
+
+**Y lo que apareció al mirar la pantalla terminada: no pedía contraseña.** La autenticación de usuarios es de
+la fase 4, delegada al Postgres administrado, y eso está bien como orden de trabajo. Lo que no está bien es un
+servicio completo y sin puerta, porque **un servicio que arranca y funciona es un servicio que alguien
+despliega**, y lo que quedaría expuesto es la cola de la flota entera con nombres de conductores, placas y la
+evidencia de cada detección. Así que `crear()` se niega a armar la aplicación cuando el entorno es producción
+([ADR 033](adr/033-la-consola-sin-autenticacion-no-arranca-en-produccion.md)). No protege contra un atacante
+—quien quiera puede poner `SWQ_ENTORNO=desarrollo`— sino contra la omisión, que es la amenaza de verdad: pasa
+de «funcionó por accidente» a «alguien le mintió al entorno a propósito». Es la primera decisión de este
+registro que se hace cumplir haciendo que el proceso no levante, y se quita en una línea el día que exista
+`shared/auth.py`.
+
+**Lo que deliberadamente no está:** las transiciones del caso. Tomar, reconocer y cerrar con motivo escriben
+cada una una fila en `case_activities` con un actor, y hoy no hay de dónde sacar el actor. Una auditoría con
+actores inventados es peor que no tener auditoría, porque parece que contesta la pregunta. Hay una prueba que
+se conecta como `swq_console` de verdad y pide la cola, para que los grants que la consulta necesita estén
+ejercitados y no supuestos.
 
 **El worker también cierra lo que nadie atendió.** Son 751 pruebas en el repositorio; 27 nuevas, 21 de ellas
 del barrido.
@@ -639,7 +685,9 @@ arrancó** por donde no depende de nadie:
 | Cliente de envío del simulador, y la prueba de modo avión en CI | **Hecho.** `entrega.py` con `urllib`, cero dependencias de ejecución; y `platform/tests/test_modo_avion.py`, dos horas de turno sin señal contra la ingesta real por un socket |
 | Worker: de evento aceptado a caso | **Hecho.** Lee el outbox con `skip locked`, una fila por transacción (ADR 029); agrupa por turno y ventana con la cantidad subiendo un escalón (ADR 030); rol `swq_worker` propio |
 | Worker: el barrido del reloj | **Hecho.** Cierra como `auto_closed` / `expired` los casos vencidos que nadie atendió en doce horas, por fuera del outbox y con el permiso sobre una función y no sobre las columnas (ADR 031) |
-| API de la consola, y la consola | **Lo siguiente.** Hay casos en la base, con su severidad y su plazo, y todavía nadie que los mire |
+| API de la consola: la cola de casos | **Hecho.** `GET /v1/casos` y `GET /v1/casos/{caso}`, ordenadas por severidad y después por plazo, paginadas por llave y no por desplazamiento (ADR 032); sin autenticación todavía, así que la fábrica se niega a arrancar en producción (ADR 033) |
+| API de la consola: las transiciones del caso | **Bloqueado por la fase 4.** Tomar, reconocer y cerrar con motivo escriben una fila de auditoría con un actor, y hasta que exista `shared/auth.py` no hay de dónde sacarlo |
+| La consola | **Lo siguiente.** Next.js sobre la cola que ya existe |
 
 ### Cómo se trabaja en este repositorio
 

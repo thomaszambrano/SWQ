@@ -8,6 +8,23 @@ Son dos vocabularios distintos y mezclarlos fue uno de los errores del sistema a
 
 from enum import StrEnum
 
+from swq_contracts import Severity
+
+ORDEN_DE_SEVERIDAD = (Severity.INFO, Severity.WARNING, Severity.CRITICAL)
+"""De menos a más grave.
+
+Está acá y no en el contrato porque es una opinión del servidor sobre un vocabulario del
+contrato. `swq_contracts` declara que hay tres severidades y qué significan; que una sea
+mayor que otra es una decisión de operación, y el día que el orden cambie —una cuarta
+severidad entre `warning` y `critical`, por ejemplo— lo que tiene que cambiar es el
+servidor, no el sobre que firma un equipo con firmware de hace un año.
+
+La usan dos cosas con propósito distinto y por eso vive una sola vez: el worker, para decir
+cuál es la peor severidad de un caso (ADR 030), y la cola de `ops-api`, para construir el
+`order by` que pone los críticos arriba (ADR 032). Duplicar una tupla de tres elementos es
+barato hasta el día que una de las dos copias se reordena.
+"""
+
 
 class EstadoDeCaso(StrEnum):
     """El ciclo de vida de un caso. Es lo que la tabla `alerts` anterior no tenía, y por

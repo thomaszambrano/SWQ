@@ -53,6 +53,8 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [029](029-el-worker-lee-el-outbox-de-la-base-no-una-cola-aparte.md) | El worker lee el outbox de la base con `skip locked`, no una cola aparte | 9 dic 2026 |
 | [030](030-un-caso-por-turno-y-ventana-y-la-cantidad-sube-un-escalon.md) | Un caso por turno y por ventana, y la cantidad sube un escalón de severidad | 9 dic 2026 |
 | [031](031-el-barrido-del-reloj-no-pasa-por-el-outbox.md) | El barrido del reloj no pasa por el outbox, y el equipo callado no es un aviso | 25 dic 2026 |
+| [032](032-la-cola-ordena-por-severidad-y-pagina-por-llave.md) | La cola ordena por severidad y pagina por llave, no por desplazamiento | 25 dic 2026 |
+| [033](033-la-consola-sin-autenticacion-no-arranca-en-produccion.md) | La consola sin autenticación no arranca en producción | 25 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -96,3 +98,13 @@ pasa a ser un barrido periódico del mismo proceso, y el equipo callado deja de 
 por silencio pelearía contra el outbox offline del 020, donde dos horas en modo avión se ven exactamente igual
 que un equipo muerto—. De paso aparece la tercera forma del permiso: ni tabla ni columna sino **operación**, una
 función `security definer` cuyo cuerpo es la restricción que un `grant` no sabe expresar.
+
+El 032 y el 033 salieron los dos de escribir el primer endpoint de `ops-api`, y son las dos mitades de la misma
+pantalla. El 032 contesta las dos preguntas que «ordenada por severidad y SLA» escondía: cuál de los dos manda
+—la severidad, porque el plazo mide una promesa nuestra y la severidad mide lo que le puede pasar a alguien a 90
+km/h— y cómo se recorre una lista que se mueve mientras alguien la trabaja, que es por llave y no por
+desplazamiento. El 033 es lo que apareció al mirar esa pantalla terminada y notar que no pedía contraseña: la
+autenticación es de la fase 4 y eso está bien como orden de trabajo, pero un servicio que arranca y funciona es
+un servicio que alguien despliega, así que la fábrica se niega a armarlo en producción. No protege contra un
+atacante —protege contra la omisión, que es la amenaza de verdad—, y es la primera vez en este registro que una
+decisión se hace cumplir haciendo que el proceso no levante.

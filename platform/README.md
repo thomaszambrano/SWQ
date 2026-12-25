@@ -1,7 +1,7 @@
 # platform
 
 **Qué vive aquí:** los servicios de servidor. `db/` es el esquema de datos y sus migraciones, `shared/` es
-el andamiaje común, `ingest_api/` recibe de los equipos, `ops_api/` servirá a la consola, `worker/` agrupa
+el andamiaje común, `ingest_api/` recibe de los equipos, `ops_api/` sirve a la consola, `worker/` agrupa
 eventos en casos.
 
 **Qué no:** lógica de detección. El servidor nunca decide si alguien está dormido: eso ya viene decidido.
@@ -24,7 +24,7 @@ en español.
 |---|---|
 | `db/base.py` | La convención de nombres, para que los nombres de las restricciones vengan del esquema y no de Postgres |
 | `db/modelos.py` | Las catorce tablas. Es la declaración; quien pone la base así es una migración |
-| `db/enums.py` | El vocabulario del servidor —estado del caso, código de resolución, acción, tema del outbox—, separado del contrato porque no viaja en ningún evento |
+| `db/enums.py` | El vocabulario del servidor —estado del caso, código de resolución, acción, tema del outbox—, separado del contrato porque no viaja en ningún evento; y el orden de las severidades, que el contrato declara sin ordenar |
 | `db/permisos.py` | Qué puede hacer cada servicio. La política, no su aplicación (ADR 024) |
 | `db/comparacion.py` | Cómo se compara el esquema declarado contra el de una base, en un solo lugar |
 | `db/dsn.py` | De dónde sale la cadena de conexión. Dos variables, porque son dos privilegios |
@@ -137,6 +137,56 @@ Cuatro cosas que el endpoint hace y que no se ven en la firma:
 4. **Lee el cuerpo crudo.** El texto original de cada evento se conserva byte por byte, porque
    `unknown_events.raw_json` tiene que guardar lo que llegó: una vuelta por `dict` y de vuelta a JSON ya
    reordena claves y normaliza números.
+
+## La consola
+
+```bash
+uv run uvicorn --factory swq_platform.ops_api:crear
+```
+
+Es el reverso exacto de la ingesta. Del otro lado no hay aparatos ajenos sino operadores de una central, y
+eso invierte las reglas: lee casi todo, no puede escribir evidencia —la consola no tiene `insert` sobre
+`events`, ni una fila ([ADR 012](../docs/adr/012-el-mvp-se-construye-con-simulador.md), hecho
+permiso de Postgres en el [ADR 024](../docs/adr/024-la-base-impone-la-procedencia-no-el-codigo.md)); un evento es
+lo que dijo un equipo, y si la consola pudiera escribirlo dejaría de ser prueba de que algo pasó—, y no ve los
+secretos de la flota, porque `device_credentials` no aparece en sus permisos ni con `select`.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /v1/casos` | La cola, por severidad y plazo. Filtra por `estado`, `severidad`, `vencidos` y `equipo`; se pagina con `desde` y `limite`. |
+| `GET /v1/casos/{caso}` | El caso con su evidencia —los eventos que lo componen, con el payload entero— y su auditoría. |
+
+Tres decisiones de la cola, y están en el
+[ADR 032](../docs/adr/032-la-cola-ordena-por-severidad-y-pagina-por-llave.md):
+
+1. **La severidad manda sobre el plazo.** Lo intuitivo es ordenar por `sla_due_at`, y eso pone un `info`
+   vencido hace dos horas arriba de un `critical` que vence en cuatro minutos. El plazo mide una promesa
+   nuestra; la severidad mide lo que le puede pasar a alguien a 90 km/h. `overdue` viaja como bandera y como
+   filtro, no como criterio de orden.
+2. **Se pagina por llave y no por desplazamiento.** Un `offset` sobre una cola que alguien está trabajando se
+   corre: entre la página 1 y la 2 el worker abrió dos críticos, todo bajó dos lugares, y la página 2 repite
+   lo que ya se vio y se salta lo que no. La llave es `(severidad, vencimiento, id)`, que es exactamente el
+   orden, y un cursor que no se entiende se rechaza con 400 en vez de volver al principio.
+3. **No hay total.** Un `count(*)` sobre la cola filtrada es un segundo recorrido completo de la consulta
+   cada vez, y devuelve un número que envejece antes de llegar a la pantalla; a quien trabaja una cola le
+   hace falta qué sigue, no cuántos faltan.
+
+Sin `estado`, la cola es `resolved_at is null`, que es literalmente el predicado del índice parcial
+`ix_cases_abiertos`: la consulta que la consola repite cada pocos segundos se resuelve contra un índice del
+tamaño de la cola abierta y no del histórico entero.
+
+**Y todavía no tiene autenticación**, que es de la fase 4 y está delegada al Postgres administrado. Mientras
+no exista, `crear()` se niega a armar la aplicación cuando el entorno es producción
+([ADR 033](../docs/adr/033-la-consola-sin-autenticacion-no-arranca-en-produccion.md)). No protege contra un
+atacante —quien quiera puede poner `SWQ_ENTORNO=desarrollo`— sino contra la omisión: un servicio que arranca y
+funciona es un servicio que alguien despliega, y lo que quedaría expuesto es la flota entera con nombres de
+conductores y placas. Por lo mismo no están las transiciones del caso —tomar, reconocer, cerrar con motivo—:
+cada una escribe una fila de auditoría con un actor, y hoy no hay de dónde sacarlo.
+
+| Archivo | Qué resuelve |
+| --- | --- |
+| `ops_api/app.py` | La fábrica del servicio, y la guarda que lo deja sin arrancar en producción |
+| `ops_api/casos.py` | La cola y el detalle: el orden, la llave de paginación, los filtros y el cursor |
 
 ## El worker
 
