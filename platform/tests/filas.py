@@ -12,7 +12,11 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, text
 
+from swq_platform.shared.secretos import huella
+
 EQUIPO = "dev_0123456789abcdef"
+OPERADORA = "despachadora"
+TOKEN_DE_PRUEBA = "una-sesion-de-prueba"
 AHORA = "2026-12-04T10:00:00+00:00"
 
 
@@ -34,6 +38,39 @@ def turno(conexion: Connection, device_id: str = EQUIPO, driver_id: UUID | None 
         {"i": identificador, "d": device_id, "c": driver_id, "t": AHORA},
     )
     return identificador
+
+
+def operador(conexion: Connection, operator_id: str = OPERADORA, nombre: str | None = None) -> str:
+    """Quien atiende. Existe desde el ADR 034, y existe porque `cases.assigned_to` es una
+    llave foránea: un caso no se puede asignar a alguien que no está en la base."""
+    conexion.execute(
+        text(
+            "insert into operators (operator_id, name, created_at) "
+            "values (:o, :n, now()) on conflict (operator_id) do nothing"
+        ),
+        {"o": operator_id, "n": nombre if nombre is not None else operator_id},
+    )
+    return operator_id
+
+
+def sesion(conexion: Connection, operator_id: str = OPERADORA, token: str = TOKEN_DE_PRUEBA) -> str:
+    """Una sesión abierta para ese operador, y devuelve el token en claro.
+
+    Escribe la fila directamente en vez de pasar por `abrir_sesion`, y es a propósito:
+    verificar una contraseña cuesta scrypt —16 MiB y decenas de milisegundos—, que es
+    exactamente lo que se quiere al entrar y lo último que se quiere en el fixture de
+    treinta pruebas que lo único que necesitan es una petición autenticada. Lo que pasa al
+    entrar se prueba en `test_operadores.py`, una vez.
+    """
+    operador(conexion, operator_id)
+    conexion.execute(
+        text(
+            "insert into operator_sessions (token_hash, operator_id, expires_at) "
+            "values (:h, :o, now() + interval '12 hours')"
+        ),
+        {"h": huella(token), "o": operator_id},
+    )
+    return token
 
 
 def conductor(conexion: Connection, external_ref: str = "CC-1") -> UUID:

@@ -4,7 +4,7 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 
 ---
 
-## Última actualización: 25 de diciembre de 2026
+## Última actualización: 27 de diciembre de 2026
 
 ### Dónde vamos
 
@@ -17,10 +17,64 @@ Como 0.6 depende de gestiones externas y no de código, **la fase 1 ya empezó**
 ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el reporte. De la fase 1 queda
 abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**:
 el esquema de datos, encima de él la ingesta, encima de los dos un equipo simulado que ya entrega por HTTP
-de verdad, el worker que convierte eventos aceptados en casos y cierra los que nadie atendió, y desde hoy
-`ops-api`, que es la cola por la que alguien los mira. Lo que falta de la fase 2 es la consola misma, y lo
-que falta de `ops-api` es la puerta: las transiciones del caso necesitan saber quién es el actor, y la
-autenticación de usuarios es de la fase 4.
+de verdad, el worker que convierte eventos aceptados en casos y cierra los que nadie atendió, y `ops-api`,
+que es la cola por la que alguien los mira y que desde hoy pide credencial. Lo que falta de la fase 2 son las
+transiciones del caso —que ya tienen de dónde sacar el actor— y la consola misma. La autenticación de
+operadores estaba puesta en la fase 4 y se adelantó, porque la auditoría del caso la necesitaba antes.
+
+### Hecho el 27 de diciembre
+
+**La consola ya tiene puerta.** Son 823 pruebas en el repositorio; 34 nuevas, 31 de ellas de la identidad del
+operador.
+
+El plan decía «autenticación delegada al Postgres administrado», y al ir a hacerlo resultó que no se podía:
+el [ADR 004](adr/004-postgres-administrado-como-unica-base.md) eligió Postgres administrado **sin** elegir
+proveedor —Neon, Supabase Cloud o RDS—, así que delegarle la identidad es elegir uno, y meterlo en el camino
+crítico de cada petición de la consola. Lo que se hizo en cambio cabe en una frase: **el operador es una fila
+de la base, y su sesión un token opaco**
+([ADR 034](adr/034-el-operador-es-una-fila-y-la-sesion-un-token-opaco.md)).
+
+La pregunta parecía ser «cómo se verifica una contraseña», que es un problema resuelto y aburrido. La que
+importaba era otra: **de dónde sale el actor de la auditoría.** `case_activities.actor` era una cadena libre,
+y una cadena libre quiere decir que el día que alguien la escriba mal —o que un operador se vaya y su usuario
+se reutilice— la auditoría contesta mal con cara de contestar bien. La respuesta fue la clave foránea:
+`cases.assigned_to` y `case_activities.actor` apuntan a `operators`, y eso convierte el criterio de salida de
+la fase 3 —«un caso no se puede cerrar sin motivo, ni quedar asignado a dos personas»— en una restricción de
+Postgres y no en un `if`. Decidida esa, la contraseña vuelve a ser lo que siempre fue: un detalle.
+
+Lo que costó decidir, en orden:
+
+**El bloqueo por fallos, que se hace mal de tres maneras.** Bloquear la dirección no sirve —un atacante cambia
+de IP, un operador no cambia de usuario—, así que se bloquea la credencial. Dejar que lo suelte un
+administrador convierte un intento de fuerza bruta en un ticket y en un operador sin consola a las tres de la
+mañana, así que son quince minutos y se suelta solo. Y seguir contando intentos mientras está puesto deja que
+el atacante lo mantenga bloqueado para siempre, así que no se cuentan. El contador se escribe en su propia
+transacción, y es el único lugar del servicio que rompe «una transacción por petición»: la de la petición se
+deshace con el 401 y se llevaría el conteo con ella. Se encontró porque la prueba decía `assert 0 == 10`.
+
+**El alta no es un endpoint.** `dar_de_alta()` es una función que corre con el rol administrador, y la consola
+no tiene `insert` sobre `operators`; hay una prueba que se lo intenta conectada como `swq_console` de verdad y
+espera el `permission denied`. Un servicio que puede crear operadores es un servicio que, tomado, puede crearse
+uno y volverse legítimo.
+
+**La dependencia va sobre el router y no sobre cada ruta**, y hay una prueba que recorre `app.routes` y falla
+si aparece una ruta sin ella. El olvido que importa no es el de hoy: es el de la ruta que alguien agregue en
+marzo.
+
+**La migración 0006 toca datos, y el orden importa.** `case_activities` es append-only por trigger, así que un
+actor huérfano no se puede arreglar con un `update`: se da de alta como operador **revocado**, que es la única
+manera de que la clave foránea cierre sin reescribir auditoría. Los casos asignados a alguien que no existe sí
+se desasignan, pero sólo después de escribir una fila `note_added` que deja dicho a quién estaban asignados.
+Perder el dato en silencio era lo barato.
+
+Y se quitó la guarda del [ADR 033](adr/033-la-consola-sin-autenticacion-no-arranca-en-produccion.md):
+`crear()` ya arranca en producción, porque ya hay puerta. Es la primera decisión de este registro que se
+retira por haberse cumplido y no por haber cambiado de opinión.
+
+**Lo que sigue sin haber es autorización.** Quien tiene sesión puede todo lo que puede la consola. No hay
+roles porque todavía no hay dos cosas que haya que hacer distinto, y una columna `role` que nadie lee no
+autoriza nada. Tampoco hay segundo factor ni recuperación por correo: la clave la entrega quien da de alta, y
+si se pierde se rota.
 
 ### Hecho el 25 de diciembre
 
@@ -638,7 +692,7 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 | 0.1 Repositorio y estructura | **Hecho** |
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
 | 0.3 **Contrato de eventos v1** | **Hecho y verificado.** Los tres lenguajes compilan contra el mismo contrato y leen el mismo corpus |
-| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Diecinueve ya, y una prueba que sostiene la regla |
+| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Treinta y cuatro ya, y una prueba que sostiene la regla |
 | 0.5 Hardware investigado, sin comprar | **Hecho.** `HARDWARE.md` y el ADR 017 |
 | 0.6 Gestiones externas (datasets, flota) | **Mi parte, hecha.** Las tres verificaciones están cerradas; lo que queda necesita decisiones tuyas |
 
@@ -678,16 +732,17 @@ arrancó** por donde no depende de nadie:
 
 | Paso de la fase 2 | Estado |
 |---|---|
-| Esquema de datos con migraciones | **Hecho.** Catorce tablas, cinco migraciones, 55 pruebas contra Postgres; ADR 023 y 024 |
+| Esquema de datos con migraciones | **Hecho.** Diecinueve tablas, seis migraciones, 62 pruebas contra Postgres; ADR 023 y 024 |
 | API de ingesta sobre el andamiaje de `shared/` | **Hecho.** `shared/` con la fábrica, el identificador de petición, el registro, la forma del error y el tope del cuerpo; ADR 025 y 026 |
 | Identidad del equipo: credencial propia y token corto | **Hecho.** `scrypt` sobre el secreto, token opaco de una hora verificado contra la base, y revocación que vale desde la petición siguiente (ADR 027) |
 | Ingesta idempotente con detección de huecos de `seq` | **Hecho.** Idempotente por `event_id`, el lote se acepta por evento (ADR 028), los huecos van al outbox por rangos y los tipos desconocidos se guardan textuales |
 | Cliente de envío del simulador, y la prueba de modo avión en CI | **Hecho.** `entrega.py` con `urllib`, cero dependencias de ejecución; y `platform/tests/test_modo_avion.py`, dos horas de turno sin señal contra la ingesta real por un socket |
 | Worker: de evento aceptado a caso | **Hecho.** Lee el outbox con `skip locked`, una fila por transacción (ADR 029); agrupa por turno y ventana con la cantidad subiendo un escalón (ADR 030); rol `swq_worker` propio |
 | Worker: el barrido del reloj | **Hecho.** Cierra como `auto_closed` / `expired` los casos vencidos que nadie atendió en doce horas, por fuera del outbox y con el permiso sobre una función y no sobre las columnas (ADR 031) |
-| API de la consola: la cola de casos | **Hecho.** `GET /v1/casos` y `GET /v1/casos/{caso}`, ordenadas por severidad y después por plazo, paginadas por llave y no por desplazamiento (ADR 032); sin autenticación todavía, así que la fábrica se niega a arrancar en producción (ADR 033) |
-| API de la consola: las transiciones del caso | **Bloqueado por la fase 4.** Tomar, reconocer y cerrar con motivo escriben una fila de auditoría con un actor, y hasta que exista `shared/auth.py` no hay de dónde sacarlo |
-| La consola | **Lo siguiente.** Next.js sobre la cola que ya existe |
+| API de la consola: la cola de casos | **Hecho.** `GET /v1/casos` y `GET /v1/casos/{caso}`, ordenadas por severidad y después por plazo, paginadas por llave y no por desplazamiento (ADR 032) |
+| API de la consola: la puerta | **Hecho.** El operador es una fila, la sesión un token opaco de doce horas, diez fallos bloquean la credencial quince minutos, y `cases.assigned_to` y `case_activities.actor` son claves foráneas a `operators` (ADR 034). Sin autorización todavía |
+| API de la consola: las transiciones del caso | **Lo siguiente.** Tomar, reconocer y cerrar con motivo escriben una fila de auditoría con un actor, y desde hoy hay de dónde sacarlo |
+| La consola | **Después.** Next.js sobre la cola que ya existe |
 
 ### Cómo se trabaja en este repositorio
 

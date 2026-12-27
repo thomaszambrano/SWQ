@@ -197,9 +197,10 @@ def test_la_bitacora_del_caso_no_se_puede_modificar(conexion: Connection) -> Non
     """`case_activities` es lo que se le muestra a alguien cuando pregunta por qué se
     cerró un caso. Una bitácora editable no contesta esa pregunta."""
     identificador = filas.caso(conexion)
+    quien = filas.operador(conexion)
     conexion.execute(
-        text("insert into case_activities (case_id, action, actor) values (:c, 'opened', 'x')"),
-        {"c": identificador},
+        text("insert into case_activities (case_id, action, actor) values (:c, 'opened', :a)"),
+        {"c": identificador, "a": quien},
     )
     with pytest.raises(DatabaseError):
         conexion.execute(text("update case_activities set note = 'otra cosa'"))

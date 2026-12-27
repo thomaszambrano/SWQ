@@ -74,9 +74,10 @@ def como(motor: Engine, dsn: str) -> Iterator[Como]:
 
 @pytest.fixture
 def sembrada(motor: Engine) -> None:
-    """Un equipo, un conductor, un turno, un caso y un evento ya guardados."""
+    """Un equipo, un conductor, un turno, un caso, un evento y una operadora ya guardados."""
     with motor.begin() as conexion:
         filas.equipo(conexion)
+        filas.operador(conexion)
         filas.conductor(conexion)
         filas.turno(conexion)
         filas.caso(conexion)
@@ -356,12 +357,16 @@ def test_la_consola_lee_una_particion_por_su_nombre(como: Como, sembrada: None) 
 
 def test_la_consola_atiende_un_caso(como: Como, sembrada: None) -> None:
     with como(CONSOLA) as conexion:
-        conexion.execute(text("update cases set state = 'assigned', assigned_to = 'ana'"))
+        conexion.execute(
+            text("update cases set state = 'assigned', assigned_to = :a"),
+            {"a": filas.OPERADORA},
+        )
         conexion.execute(
             text(
                 "insert into case_activities (case_id, action, actor) "
-                "select id, 'assigned', 'ana' from cases"
-            )
+                "select id, 'assigned', :a from cases"
+            ),
+            {"a": filas.OPERADORA},
         )
 
 

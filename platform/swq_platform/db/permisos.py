@@ -21,6 +21,13 @@ comprometen.** De ahí salen las cuatro cosas que no son obvias:
   columna si cualquiera puede llenarla.
 - **La ingesta no puede tocar `cases`.** No lee, no escribe. Un caso es trabajo de
   personas; el puente entre un evento y un caso lo cruza el `outbox`.
+- **Nadie más que la consola conoce a los operadores.** Ni la ingesta ni el worker tienen
+  `select` sobre `operators`: un equipo en la carretera no tiene por qué poder enumerar al
+  personal de la central, y el worker, que no le habla a nadie, menos. Y la consola tiene
+  `select` sobre `operators` pero **no** `insert` ni `update`: dar de alta a alguien es un
+  procedimiento con un administrador, igual que enrolar un equipo (ADR 005), no un endpoint
+  de un servicio expuesto. Lo único que la consola escribe de la identidad es lo que pasa
+  en cada login: los intentos fallidos, el bloqueo, y la sesión.
 - **Dos `update` por columna.** La ingesta puede cerrar un turno (`ended_at`) pero no
   reasignarlo (`driver_id`), y la consola al revés. La asignación de conductor viene de la
   consola; si la ingesta pudiera cambiarla, un equipo mal configurado reescribiría a quién
@@ -78,6 +85,9 @@ PERMISOS: dict[str, dict[str, tuple[str, ...]]] = {
         "outbox": ("select", "insert", "update"),
     },
     CONSOLA: {
+        "operators": ("select",),
+        "operator_credentials": ("select", "update"),
+        "operator_sessions": ("select", "insert", "update"),
         "devices": ("select", "insert", "update"),
         "vehicles": ("select", "insert", "update"),
         "drivers": ("select", "insert", "update"),
@@ -118,6 +128,8 @@ COLUMNAS_ACTUALIZABLES: dict[tuple[str, str], tuple[str, ...]] = {
         "duration_s",
         "odometer_end_km",
     ),
+    (CONSOLA, "operator_credentials"): ("failed_attempts", "locked_until"),
+    (CONSOLA, "operator_sessions"): ("revoked_at",),
     (CONSOLA, "shifts"): ("driver_id", "driver_ref", "identification_method"),
     (CONSOLA, "cases"): (
         "state",

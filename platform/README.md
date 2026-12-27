@@ -23,13 +23,13 @@ en español.
 | Archivo | Qué decide |
 |---|---|
 | `db/base.py` | La convención de nombres, para que los nombres de las restricciones vengan del esquema y no de Postgres |
-| `db/modelos.py` | Las catorce tablas. Es la declaración; quien pone la base así es una migración |
+| `db/modelos.py` | Las diecinueve tablas. Es la declaración; quien pone la base así es una migración |
 | `db/enums.py` | El vocabulario del servidor —estado del caso, código de resolución, acción, tema del outbox—, separado del contrato porque no viaja en ningún evento; y el orden de las severidades, que el contrato declara sin ordenar |
 | `db/permisos.py` | Qué puede hacer cada servicio. La política, no su aplicación (ADR 024) |
 | `db/comparacion.py` | Cómo se compara el esquema declarado contra el de una base, en un solo lugar |
 | `db/dsn.py` | De dónde sale la cadena de conexión. Dos variables, porque son dos privilegios |
 | `db/migrar.py` | Correr las migraciones desde Python y no sólo desde la línea de comandos |
-| `db/migraciones/versions/` | `0001` el esquema, las particiones, los triggers y la siembra; `0002` los roles y los permisos; `0003` las credenciales y los tokens de los equipos; `0004` el rol del worker; `0005` el cierre por vencimiento |
+| `db/migraciones/versions/` | `0001` el esquema, las particiones, los triggers y la siembra; `0002` los roles y los permisos; `0003` las credenciales y los tokens de los equipos; `0004` el rol del worker; `0005` el cierre por vencimiento; `0006` la identidad del operador |
 | `postgres.py` | Un Postgres efímero levantado con `initdb`, para pruebas y desarrollo sin Docker |
 
 Las dos decisiones de forma están en el [ADR 023](../docs/adr/023-el-sobre-en-columnas-el-payload-en-jsonb.md)
@@ -52,6 +52,7 @@ que los dos servicios lo compartan sin que uno arrastre al otro.
 | `shared/errores.py` | La forma de un error: `problem+json` con un URN estable (ADR 026) |
 | `shared/middleware.py` | El tope del cuerpo —que cuenta los bytes, no sólo cree el `content-length`— y una línea de acceso por petición |
 | `shared/basedatos.py` | El motor, el pool y una transacción por petición |
+| `shared/secretos.py` | La criptografía y nada más: scrypt con sus parámetros dentro del hash, el hash de relleno contra el oráculo de tiempos y la huella SHA-256 |
 
 Tres decisiones de forma, que es donde se mete el error caro:
 
@@ -175,17 +176,36 @@ Sin `estado`, la cola es `resolved_at is null`, que es literalmente el predicado
 `ix_cases_abiertos`: la consulta que la consola repite cada pocos segundos se resuelve contra un índice del
 tamaño de la cola abierta y no del histórico entero.
 
-**Y todavía no tiene autenticación**, que es de la fase 4 y está delegada al Postgres administrado. Mientras
-no exista, `crear()` se niega a armar la aplicación cuando el entorno es producción
-([ADR 033](../docs/adr/033-la-consola-sin-autenticacion-no-arranca-en-produccion.md)). No protege contra un
-atacante —quien quiera puede poner `SWQ_ENTORNO=desarrollo`— sino contra la omisión: un servicio que arranca y
-funciona es un servicio que alguien despliega, y lo que quedaría expuesto es la flota entera con nombres de
-conductores y placas. Por lo mismo no están las transiciones del caso —tomar, reconocer, cerrar con motivo—:
-cada una escribe una fila de auditoría con un actor, y hoy no hay de dónde sacarlo.
+**Y tiene puerta.** El operador es una fila de `operators`, su clave vive aparte en `operator_credentials`
+como un hash de scrypt, y la sesión es un token opaco de 32 bytes del que la base guarda sólo el SHA-256
+([ADR 034](../docs/adr/034-el-operador-es-una-fila-y-la-sesion-un-token-opaco.md), que levanta la guarda del
+[ADR 033](../docs/adr/033-la-consola-sin-autenticacion-no-arranca-en-produccion.md) y deja la consola
+arrancando en producción). `POST /v1/sesion` es el único endpoint sin autenticar, y la dependencia está puesta
+sobre el router y no sobre cada ruta: hay una prueba que recorre `app.routes` y falla si aparece una ruta
+nueva sin ella, porque el olvido que importa no es el de hoy sino el de la ruta que alguien agregue en marzo.
+
+Tres decisiones de la puerta, y la tercera es la que decide:
+
+1. **Diez fallos bloquean la credencial quince minutos, y el bloqueo se suelta solo.** Se cuenta la credencial
+   y no la dirección —un atacante cambia de IP, un operador no cambia de usuario—, el reloj no se estira
+   mientras está puesto —si no, el atacante lo deja bloqueado para siempre—, y el contador se escribe en su
+   propia transacción, que es el único lugar del servicio que rompe «una transacción por petición»: la de la
+   petición muere con el 401 y se llevaría el conteo con ella.
+2. **El alta no es un endpoint.** `dar_de_alta()` es una función que corre con el rol administrador; la
+   consola no tiene `insert` sobre `operators`, y hay una prueba que se lo intenta con el rol real y espera
+   el `permission denied`. Un servicio que puede crear operadores es un servicio que, tomado, puede crearse uno.
+3. **`cases.assigned_to` y `case_activities.actor` son claves foráneas a `operators`.** Eso es lo que
+   convierte «la auditoría dice quién fue» en una restricción de Postgres y no en una convención: un caso no
+   se puede asignar a alguien que no existe, y un actor inventado no entra ni por `insert` directo. Por lo
+   mismo el operador se revoca y nunca se borra: la auditoría lo apunta, y borrarlo sería reescribirla.
+
+Lo que todavía no hay es **autorización**: quien tiene sesión puede todo lo que puede la consola. No hay roles
+porque todavía no hay dos cosas que haya que hacer distinto, y una columna `role` que nadie lee no autoriza nada.
 
 | Archivo | Qué resuelve |
 | --- | --- |
-| `ops_api/app.py` | La fábrica del servicio, y la guarda que lo deja sin arrancar en producción |
+| `ops_api/app.py` | La fábrica del servicio, y la dependencia de sesión puesta sobre el router entero |
+| `ops_api/identidad.py` | La puerta: el alta, la sesión, el bloqueo por fallos y la revocación |
 | `ops_api/casos.py` | La cola y el detalle: el orden, la llave de paginación, los filtros y el cursor |
 
 ## El worker

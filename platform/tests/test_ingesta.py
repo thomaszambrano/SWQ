@@ -33,8 +33,9 @@ from swq_contracts.ids import new_event_id
 from swq_platform.db.dsn import para_sqlalchemy
 from swq_platform.db.permisos import INGESTA
 from swq_platform.ingest_api import crear
-from swq_platform.ingest_api.identidad import enrolar, huella
+from swq_platform.ingest_api.identidad import enrolar
 from swq_platform.shared.configuracion import para_pruebas
+from swq_platform.shared.secretos import huella
 
 from .filas import EQUIPO, equipo
 

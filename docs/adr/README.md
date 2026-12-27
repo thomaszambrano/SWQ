@@ -55,6 +55,7 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [031](031-el-barrido-del-reloj-no-pasa-por-el-outbox.md) | El barrido del reloj no pasa por el outbox, y el equipo callado no es un aviso | 25 dic 2026 |
 | [032](032-la-cola-ordena-por-severidad-y-pagina-por-llave.md) | La cola ordena por severidad y pagina por llave, no por desplazamiento | 25 dic 2026 |
 | [033](033-la-consola-sin-autenticacion-no-arranca-en-produccion.md) | La consola sin autenticación no arranca en producción | 25 dic 2026 |
+| [034](034-el-operador-es-una-fila-y-la-sesion-un-token-opaco.md) | El operador es una fila de la base, y su sesión un token opaco | 27 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -108,3 +109,13 @@ autenticación es de la fase 4 y eso está bien como orden de trabajo, pero un s
 un servicio que alguien despliega, así que la fábrica se niega a armarlo en producción. No protege contra un
 atacante —protege contra la omisión, que es la amenaza de verdad—, y es la primera vez en este registro que una
 decisión se hace cumplir haciendo que el proceso no levante.
+
+El 034 es el que levanta esa guarda, y salió de ir a escribir las transiciones del caso y chocar con que no
+había de dónde sacar el actor. Son dos preguntas en una: cómo se verifica quién pide, y quién es el que queda
+escrito en la auditoría. La segunda es la que decide, y la contesta una llave foránea: `cases.assigned_to` y
+`case_activities.actor` dejan de ser texto libre y apuntan a una fila de `operators`. La primera descarta lo
+que el `PLAN.md` daba por resuelto —delegar la autenticación al Postgres administrado—, porque el ADR 004
+eligió Postgres administrado sin casarse con un proveedor y delegarle la identidad es elegirlo: en RDS no hay
+a quién delegarle nada. Queda la misma forma del ADR 027, con las diferencias que impone que del otro lado
+haya una persona y no un camión: la contraseña la eligió alguien, así que la credencial se bloquea; la sesión
+dura un turno, no una hora; y se puede cerrar sin revocar a nadie.

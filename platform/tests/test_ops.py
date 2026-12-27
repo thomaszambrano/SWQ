@@ -14,6 +14,10 @@ Están agrupadas por la pregunta que contestan:
 4. **El detalle** — la evidencia y la auditoría del caso, y qué pasa con uno que no existe.
 5. **Los permisos** — que la consulta alcance con los grants de `swq_console`, que es el
    rol con el que esto corre de verdad.
+
+Todas piden con una sesión abierta, porque desde el ADR 034 no hay otra forma de pedir. Lo
+que pasa en la puerta —contraseñas, bloqueos, sesiones vencidas— se prueba en
+`test_operadores.py`; acá la sesión es un prerrequisito y no el tema.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ from sqlalchemy.engine import make_url
 
 from swq_platform.db.dsn import para_sqlalchemy
 from swq_platform.db.permisos import CONSOLA
-from swq_platform.ops_api import ConsolaSinAutenticacion, crear
+from swq_platform.ops_api import crear
 from swq_platform.shared.configuracion import Entorno, para_pruebas
 
 from . import filas
@@ -50,8 +54,11 @@ CLAVE_DE_PRUEBA = "prueba"
 
 @pytest.fixture
 def cliente(motor: Engine) -> Iterator[TestClient]:
+    """La consola con una sesión abierta, que es la única forma de hablarle."""
     app = crear(config=para_pruebas("ops-api"), motor=motor)
-    with TestClient(app) as abierto:
+    with motor.begin() as conexion:
+        token = filas.sesion(conexion)
+    with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as abierto:
         yield abierto
 
 
@@ -68,6 +75,8 @@ def caso(
     identificador = uuid4()
     cerrado = estado in ("resolved", "closed", "auto_closed")
     with motor.begin() as conexion:
+        if asignado is not None:
+            filas.operador(conexion, asignado)
         conexion.execute(
             text(
                 "insert into cases (id, opened_at, state, severity, shift_id, assigned_to, "
@@ -432,6 +441,7 @@ def test_la_cola_funciona_con_los_grants_de_la_consola(motor: Engine, dsn: str) 
     """
     caso(motor)
     with motor.begin() as administrador:
+        token = filas.sesion(administrador)
         administrador.execute(
             text(f"create role u_{CONSOLA} login password '{CLAVE_DE_PRUEBA}' in role {CONSOLA}")
         )
@@ -439,7 +449,7 @@ def test_la_cola_funciona_con_los_grants_de_la_consola(motor: Engine, dsn: str) 
     de_la_consola = create_engine(url)
     try:
         app = crear(config=para_pruebas("ops-api"), motor=de_la_consola)
-        with TestClient(app) as cliente:
+        with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as cliente:
             respuesta = cliente.get("/v1/casos")
             assert respuesta.status_code == 200
             assert len(respuesta.json()["cases"]) == 1
@@ -449,19 +459,33 @@ def test_la_cola_funciona_con_los_grants_de_la_consola(motor: Engine, dsn: str) 
             administrador.execute(text(f"drop role if exists u_{CONSOLA}"))
 
 
-# --------------------------------------------------------------- la que no tiene puerta
+# ------------------------------------------------------------------------- la puerta
 
 
-def test_la_consola_no_arranca_en_produccion(motor: Engine) -> None:
-    """Falla al armar la aplicación y no en la primera petición: un servicio que arranca es
-    un servicio que alguien pone detrás de un dominio."""
-    with pytest.raises(ConsolaSinAutenticacion) as fallo:
-        crear(config=para_pruebas("ops-api", entorno=Entorno.PRODUCCION), motor=motor)
-    assert "ADR 033" in str(fallo.value)
+def test_la_cola_sin_sesion_es_un_401(motor: Engine) -> None:
+    """Sin cabecera no se llega a la base. Es lo que entre el ADR 033 y el 034 no existía y
+    por lo que esta aplicación se negaba a arrancar en producción."""
+    app = crear(config=para_pruebas("ops-api"), motor=motor)
+    with TestClient(app) as sin_sesion:
+        respuesta = sin_sesion.get("/v1/casos")
+    assert respuesta.status_code == 401
+    assert respuesta.json()["type"] == "urn:swq:error:sin-sesion"
 
 
-def test_fuera_de_produccion_arranca(motor: Engine) -> None:
-    for entorno in (Entorno.DESARROLLO, Entorno.PRUEBAS):
+def test_el_detalle_sin_sesion_tambien(motor: Engine) -> None:
+    """La dependencia va sobre el enrutador entero, así que no hay un endpoint de casos que
+    se haya quedado afuera. Esto lo comprueba sobre el segundo, y `test_operadores.py` lo
+    comprueba sobre todos recorriendo la aplicación."""
+    app = crear(config=para_pruebas("ops-api"), motor=motor)
+    with TestClient(app) as sin_sesion:
+        respuesta = sin_sesion.get(f"/v1/casos/{uuid4()}")
+    assert respuesta.status_code == 401
+
+
+def test_arranca_en_todos_los_entornos(motor: Engine) -> None:
+    """Producción incluida, desde el ADR 034. La guarda del ADR 033 era explícitamente
+    temporal: existía porque no había autenticación, y ya hay."""
+    for entorno in (Entorno.DESARROLLO, Entorno.PRUEBAS, Entorno.PRODUCCION):
         app = crear(config=para_pruebas("ops-api", entorno=entorno), motor=motor)
         with TestClient(app) as cliente:
             assert cliente.get("/salud").json()["servicio"] == "ops-api"

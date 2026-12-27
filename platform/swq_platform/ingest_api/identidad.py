@@ -5,6 +5,11 @@ Dos piezas, con dos vidas distintas:
 - **La credencial** es de larga vida, se provisiona una vez en la instalación y vive en el
   Keystore del Android con respaldo de hardware. En el servidor se guarda sólo su hash de
   scrypt, porque un hash no se puede usar para hablar.
+
+Cómo se guarda y cómo se verifica un secreto está en `shared/secretos.py` desde el ADR 034,
+cuando apareció la segunda credencial —la del operador de la consola— y quedó claro que dos
+implementaciones de scrypt son una que se endurece y otra que se queda. Acá queda la
+política: cuánto dura el token, a quién se le emite, y qué se le contesta al que no.
 - **El token** vale una hora, se pide con la credencial y es lo que viaja en cada lote. Es
   opaco y se verifica contra la base (ADR 027).
 
@@ -27,12 +32,7 @@ distintas y él tiene que poder elegir sin que haya nadie en la cabina (ADR 026)
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
 import logging
-import re
-import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
@@ -45,27 +45,20 @@ from sqlalchemy import Connection, text
 from swq_contracts import DEVICE_ID_PATTERN
 
 from ..shared import Conexion, ErrorDeServicio
+from ..shared.secretos import (
+    HASH_DE_RELLENO,
+    acunar_secreto,
+    acunar_token,
+    cifrar,
+    huella,
+    verificar,
+)
 
 log = logging.getLogger(__name__)
 
 VIDA_DEL_TOKEN = timedelta(hours=1)
 """Una hora. Corto porque un token filtrado sirve una hora, y no más corto porque un equipo
 sin señal durante el cambio de token tendría que pedir otro justo cuando no puede."""
-
-BYTES_DE_ENTROPIA = 32
-"""256 bits, tanto para el secreto como para el token. No hay diccionario que probar contra
-esto, y es la razón por la que el token se guarda con SHA-256 y no con scrypt."""
-
-_COSTO = (2**14, 8, 1)
-"""`n`, `r`, `p` de scrypt. 16 MiB y unas decenas de milisegundos: se paga una vez por hora
-y por equipo, al emitir el token, nunca en la ingesta de un lote."""
-
-_FORMA_DEL_HASH = re.compile(r"^scrypt\$(\d+)\$(\d+)\$(\d+)\$([A-Za-z0-9+/=]+)\$([A-Za-z0-9+/=]+)$")
-
-_HASH_DE_RELLENO = "scrypt$16384$8$1$cmVsbGVubw==$cmVsbGVubw=="
-"""Un hash que no corresponde a ningún secreto, para verificar contra él cuando el equipo
-no existe. Sin esto, un `device_id` inexistente contesta en microsegundos y uno real en
-decenas de milisegundos, y esa diferencia es un oráculo que enumera la flota."""
 
 
 class SinCredencial(ErrorDeServicio):
@@ -121,48 +114,6 @@ class TokenEmitido:
     expires_at: datetime
 
 
-# ------------------------------------------------------------------ el secreto y su hash
-
-
-def acunar_secreto() -> str:
-    """Un secreto nuevo, en claro. Se devuelve una vez y no se vuelve a poder leer."""
-    return secrets.token_urlsafe(BYTES_DE_ENTROPIA)
-
-
-def cifrar(secreto: str) -> str:
-    """`scrypt$n$r$p$sal$digest`, con los parámetros adentro.
-
-    Van adentro y no en una constante porque el día que haya que endurecer scrypt, las
-    credenciales viejas tienen que seguir verificándose con los parámetros con que se
-    crearon. Con el costo en una constante, subirlo saca de línea a la flota entera hasta
-    que todos los equipos roten su credencial.
-    """
-    n, r, p = _COSTO
-    sal = secrets.token_bytes(16)
-    digest = hashlib.scrypt(secreto.encode(), salt=sal, n=n, r=r, p=p, dklen=32)
-    return f"scrypt${n}${r}${p}${_b64(sal)}${_b64(digest)}"
-
-
-def verificar(secreto: str, guardado: str) -> bool:
-    """Cierto si el secreto produce el hash guardado, en tiempo constante."""
-    if (partes := _FORMA_DEL_HASH.match(guardado)) is None:
-        log.error("hash de credencial con forma desconocida")
-        return False
-    n, r, p = (int(partes[i]) for i in (1, 2, 3))
-    sal, esperado = base64.b64decode(partes[4]), base64.b64decode(partes[5])
-    calculado = hashlib.scrypt(secreto.encode(), salt=sal, n=n, r=r, p=p, dklen=len(esperado) or 32)
-    return hmac.compare_digest(calculado, esperado)
-
-
-def _b64(crudo: bytes) -> str:
-    return base64.b64encode(crudo).decode()
-
-
-def huella(token: str) -> str:
-    """El hash con el que se busca un token en la base. SHA-256 en hexadecimal."""
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
 # ------------------------------------------------------------------------ enrolar y emitir
 
 
@@ -208,7 +159,7 @@ def emitir(conexion: Connection, device_id: str, secreto: str) -> TokenEmitido:
     # Se verifica siempre, incluso contra un hash de relleno, y sólo después se mira el
     # resultado: el camino del equipo que no existe tiene que costar lo mismo que el otro.
     guardado = fila.secret_hash if fila is not None and fila.secret_hash is not None else None
-    coincide = verificar(secreto, guardado if guardado is not None else _HASH_DE_RELLENO)
+    coincide = verificar(secreto, guardado if guardado is not None else HASH_DE_RELLENO)
 
     if fila is None or guardado is None or not coincide:
         log.warning(
@@ -220,7 +171,7 @@ def emitir(conexion: Connection, device_id: str, secreto: str) -> TokenEmitido:
         log.warning("equipo revocado pidió token", extra={"device_id": device_id})
         raise EquipoRevocado(f"el equipo fue revocado el {fila.revoked_at.isoformat()}")
 
-    token = secrets.token_urlsafe(BYTES_DE_ENTROPIA)
+    token = acunar_token()
     vence = conexion.execute(
         text(
             "insert into device_tokens (token_hash, device_id, expires_at) "

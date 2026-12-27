@@ -25,6 +25,8 @@ from sqlalchemy.exc import DataError
 from swq_platform.worker import ReglaDelBarrido, ReglaDelWorker, barrer
 from swq_platform.worker.lazo import correr
 
+from . import filas
+
 AHORA = datetime(2026, 12, 25, 18, 0, tzinfo=UTC)
 """La hora desde la que se barre. Fija y no `now()`: «vencido hace trece horas» sólo se
 puede escribir si la hora del barrido es conocida."""
@@ -52,6 +54,8 @@ def _caso(
     # no acepta la fila: `assigned` y `acknowledged` no son cierres y no llevan fecha.
     cerrado = estado in ("resolved", "closed", "auto_closed")
     with motor.begin() as conexion:
+        if asignado is not None:
+            filas.operador(conexion, asignado)
         conexion.execute(
             text(
                 "insert into cases "
@@ -219,9 +223,10 @@ def test_la_funcion_no_cierra_un_caso_que_dejo_de_estar_abandonado(motor: Engine
     La función devuelve `false`, y `false` no es un error: es el resultado correcto."""
     identificador = _caso(motor)
     with motor.begin() as conexion:
+        quien = filas.operador(conexion, "despachador")
         conexion.execute(
-            text("update cases set assigned_to = 'despachador@flota' where id = :i"),
-            {"i": identificador},
+            text("update cases set assigned_to = :a where id = :i"),
+            {"i": identificador, "a": quien},
         )
 
     with motor.begin() as conexion:
