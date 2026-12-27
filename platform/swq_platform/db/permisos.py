@@ -45,6 +45,16 @@ comprometen.** De ahí salen las cuatro cosas que no son obvias:
   con cualquier código. Postgres no sabe restringir valores con un `grant`, así que el
   cierre va por una función `security definer` cuyo cuerpo **es** la restricción, y lo que
   se concede es `execute` sobre ella. Están en `FUNCIONES`.
+- **Y la consola no escribe el caso: lo mueve.** Desde el ADR 035 no tiene `update` sobre
+  `cases` ni `insert` sobre `case_activities`: las seis transiciones —asignar, soltar,
+  acusar, resolver, cerrar, anotar— son funciones `security definer` que escriben su propia
+  fila de auditoría con el actor que recibieron. Lo que se consigue con eso son las dos
+  reglas del caso, pero como restricciones y no como validaciones: a `closed` sólo se llega
+  desde `resolved` y a `resolved` no se llega sin código, así que **no se puede cerrar sin
+  motivo**; y asignar bloquea la fila y compara contra el dueño que vio la pantalla, así que
+  **no queda asignado a dos personas** ni con dos clics simultáneos. Si alguien se lleva las
+  credenciales de la consola, lo peor que le puede hacer a un caso es lo que le puede hacer
+  un operador: moverlo dejando su nombre en cada paso.
 """
 
 INGESTA = "swq_ingest"
@@ -52,21 +62,33 @@ CONSOLA = "swq_console"
 WORKER = "swq_worker"
 ROLES = (INGESTA, CONSOLA, WORKER)
 
-SECUENCIAS = ("unknown_events_id_seq", "case_activities_id_seq", "outbox_id_seq")
-"""Las secuencias que usan la ingesta y la consola. Van juntas porque las dos insertan en
-las tres tablas que las tienen."""
+SECUENCIAS: dict[str, tuple[str, ...]] = {
+    INGESTA: ("unknown_events_id_seq", "outbox_id_seq"),
+    CONSOLA: (),
+    WORKER: ("case_activities_id_seq",),
+}
+"""Qué secuencias puede usar cada rol, que es un permiso aparte del de la tabla: un `id`
+`bigserial` se llena con un `nextval`, y sin `usage` sobre la secuencia el `insert` falla
+aunque la tabla esté concedida.
+
+Era una sola tupla para la ingesta y la consola —las tres secuencias para los dos— hasta el
+ADR 035. Decía de más en los dos casos: la ingesta nunca insertó en `case_activities`, y la
+consola dejó de hacerlo cuando las transiciones pasaron a ser funciones. La consola no
+inserta hoy en ninguna tabla con secuencia, y por eso su tupla está vacía en vez de no
+estar: una tupla vacía es una afirmación, y la prueba de totalidad la verifica."""
 
 FUNCIONES: dict[str, tuple[str, ...]] = {
     "swq_cerrar_caso_por_vencimiento(uuid, timestamp with time zone)": (WORKER,),
+    "swq_asignar_caso(uuid, text, text, text, text)": (CONSOLA,),
+    "swq_soltar_caso(uuid, text, text)": (CONSOLA,),
+    "swq_acusar_caso(uuid, text, text)": (CONSOLA,),
+    "swq_resolver_caso(uuid, text, text, text, text)": (CONSOLA,),
+    "swq_cerrar_caso(uuid, text, text)": (CONSOLA,),
+    "swq_anotar_caso(uuid, text, text)": (CONSOLA,),
 }
 """Quién puede ejecutar qué. Una función `security definer` corre con los privilegios de
 quien la creó, así que el `execute` es el privilegio entero: lo que no está acá no lo tiene
 nadie, y la migración se lo quita a `public`, que lo recibe por omisión."""
-
-SECUENCIAS_DEL_WORKER = ("case_activities_id_seq",)
-"""El worker sólo inserta en una tabla con secuencia: la auditoría del caso. No tiene la
-de `outbox` porque no escribe avisos —los lee— ni la de `unknown_events`, que es de la
-ingesta."""
 
 PERMISOS: dict[str, dict[str, tuple[str, ...]]] = {
     INGESTA: {
@@ -98,9 +120,9 @@ PERMISOS: dict[str, dict[str, tuple[str, ...]]] = {
         "unknown_events": ("select",),
         "telemetry_samples": ("select",),
         "device_health": ("select",),
-        "cases": ("select", "insert", "update"),
-        "case_events": ("select", "insert"),
-        "case_activities": ("select", "insert"),
+        "cases": ("select",),
+        "case_events": ("select",),
+        "case_activities": ("select",),
         "outbox": ("select",),
     },
     WORKER: {
@@ -131,17 +153,6 @@ COLUMNAS_ACTUALIZABLES: dict[tuple[str, str], tuple[str, ...]] = {
     (CONSOLA, "operator_credentials"): ("failed_attempts", "locked_until"),
     (CONSOLA, "operator_sessions"): ("revoked_at",),
     (CONSOLA, "shifts"): ("driver_id", "driver_ref", "identification_method"),
-    (CONSOLA, "cases"): (
-        "state",
-        "severity",
-        "assigned_to",
-        "acknowledged_at",
-        "resolved_at",
-        "sla_due_at",
-        "resolution_code",
-        "cause",
-        "notes",
-    ),
     (WORKER, "shifts"): ("driver_id",),
     (WORKER, "cases"): ("severity", "sla_due_at"),
     (WORKER, "outbox"): ("published_at", "attempts", "payload"),

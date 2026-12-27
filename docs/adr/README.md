@@ -56,6 +56,7 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [032](032-la-cola-ordena-por-severidad-y-pagina-por-llave.md) | La cola ordena por severidad y pagina por llave, no por desplazamiento | 25 dic 2026 |
 | [033](033-la-consola-sin-autenticacion-no-arranca-en-produccion.md) | La consola sin autenticación no arranca en producción | 25 dic 2026 |
 | [034](034-el-operador-es-una-fila-y-la-sesion-un-token-opaco.md) | El operador es una fila de la base, y su sesión un token opaco | 27 dic 2026 |
+| [035](035-el-caso-cambia-de-estado-por-una-funcion-no-por-un-update.md) | El caso cambia de estado por una función, no por un update | 27 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -119,3 +120,14 @@ eligió Postgres administrado sin casarse con un proveedor y delegarle la identi
 a quién delegarle nada. Queda la misma forma del ADR 027, con las diferencias que impone que del otro lado
 haya una persona y no un camión: la contraseña la eligió alguien, así que la credencial se bloquea; la sesión
 dura un turno, no una hora; y se puede cerrar sin revocar a nadie.
+
+El 035 es el que usa la puerta que abrió el 034, y la pregunta que contesta no es cuáles son los estados del
+caso —eso está en la base desde la primera migración— sino dónde viven las dos reglas que el `PLAN.md` pide:
+que un caso no se cierre sin motivo y que no quede asignado a dos personas. En Python serían dos `if`, y la
+consola tiene `update` sobre nueve columnas de `cases`, así que cualquier `update` directo los saltaría y
+con `insert` sobre `case_activities` podría además escribir una auditoría que no corresponde a nada. La
+decisión es la forma del 031 repetida seis veces: cada transición es una función `security definer` que
+escribe su propia fila de auditoría con el actor que recibió, y la consola se queda con `select` y nada más
+sobre el caso. «No se puede cerrar sin motivo» deja de ser una validación y pasa a ser el grafo —a `closed`
+sólo se llega desde `resolved`, y a `resolved` no se llega sin código—, y «ni asignado a dos personas» deja
+de ser una frase y pasa a ser un `select ... for update` que compara contra el dueño que la pantalla vio.

@@ -7,15 +7,22 @@ from sqlalchemy import Engine
 
 from ..shared.app import crear_app
 from ..shared.configuracion import Configuracion, desde_el_entorno
-from . import casos, identidad
+from . import casos, identidad, transiciones
 from .identidad import Operador
 
 SERVICIO = "ops-api"
 
 DESCRIPCION = """\
-Lo que ve la central: la cola de casos abiertos y el detalle de cada uno con su evidencia y
-su auditoría. No escribe evidencia —la consola no tiene `insert` sobre `events` (ADR 012 y 024)—
-y la cola se ordena por severidad y se pagina por llave, no por desplazamiento (ADR 032).
+Lo que ve y hace la central: la cola de casos abiertos, el detalle de cada uno con su
+evidencia y su auditoría, y las seis cosas que se le pueden hacer a un caso —tomarlo, soltarlo,
+acusarlo, resolverlo, cerrarlo, anotarlo—. No escribe evidencia —la consola no tiene `insert`
+sobre `events` (ADR 012 y 024)— y la cola se ordena por severidad y se pagina por llave, no por
+desplazamiento (ADR 032).
+
+Las transiciones no las escribe este servicio: las escriben seis funciones de la base, y la
+consola no tiene `update` sobre `cases` (ADR 035). Un caso no se puede cerrar sin motivo porque
+a `closed` sólo se llega desde `resolved`, y no queda asignado a dos personas porque asignar
+compara contra el dueño que vio la pantalla.
 
 Primero `POST /v1/sesion`, que es el único endpoint sin autenticar y cambia la contraseña del
 operador por una sesión de doce horas. Después, todo lo demás con esa sesión en
@@ -26,15 +33,16 @@ operador por una sesión de doce horas. Después, todo lo demás con esa sesión
 def rutas() -> APIRouter:
     """Los endpoints del servicio.
 
-    La dependencia de sesión va sobre el enrutador de casos y no endpoint por endpoint, y
-    esa es la diferencia entre una regla y una costumbre: el que escriba mañana el endpoint
-    de «tomar el caso» no tiene que acordarse de exigir la sesión, porque no hay forma de
-    colgarlo acá sin ella. Sólo `identidad` queda afuera, porque es la puerta: pedir sesión
-    para pedir sesión no deja entrar a nadie.
+    La dependencia de sesión va sobre los enrutadores y no endpoint por endpoint, y esa es
+    la diferencia entre una regla y una costumbre: el que escribió el endpoint de «tomar el
+    caso» no tuvo que acordarse de exigir la sesión, porque no hay forma de colgarlo acá sin
+    ella. Sólo `identidad` queda afuera, porque es la puerta: pedir sesión para pedir sesión
+    no deja entrar a nadie.
     """
     enrutador = APIRouter(prefix="/v1")
     enrutador.include_router(identidad.rutas())
     enrutador.include_router(casos.rutas(), dependencies=[Operador])
+    enrutador.include_router(transiciones.rutas(), dependencies=[Operador])
     return enrutador
 
 

@@ -18,11 +18,46 @@ ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el 
 abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**:
 el esquema de datos, encima de él la ingesta, encima de los dos un equipo simulado que ya entrega por HTTP
 de verdad, el worker que convierte eventos aceptados en casos y cierra los que nadie atendió, y `ops-api`,
-que es la cola por la que alguien los mira y que desde hoy pide credencial. Lo que falta de la fase 2 son las
-transiciones del caso —que ya tienen de dónde sacar el actor— y la consola misma. La autenticación de
-operadores estaba puesta en la fase 4 y se adelantó, porque la auditoría del caso la necesitaba antes.
+que es la cola por la que alguien los mira y que desde hoy pide credencial. Lo que falta de la fase 2 es la consola
+misma. La autenticación de operadores estaba puesta en la fase 4 y se adelantó, porque la auditoría del caso
+la necesitaba antes; las transiciones eran la deuda de la fase 3 y se pagaron el mismo día, porque sin actor
+no había cómo escribirlas.
 
 ### Hecho el 27 de diciembre
+
+**El caso ya se mueve, y no por un `update`.** Son 861 pruebas en el repositorio; 38 nuevas, 32 de ellas de
+las seis transiciones.
+
+Éste era el criterio de salida de la fase 3 escrito en el `PLAN.md`: «un caso no se puede cerrar sin motivo,
+ni quedar asignado a dos personas». La forma obvia de cumplirlo era una máquina de estados en Python, y al
+escribirla quedó claro que no cumple nada: la consola tenía `update` sobre nueve columnas de `cases` e
+`insert` sobre `case_activities`, así que cualquier `update cases set state = 'closed'` se saltaba la máquina
+entera y nada obligaba a que la fila de auditoría se escribiera. Lo que se hizo en cambio: **las seis
+transiciones son seis funciones de la base, y la consola ya no puede escribir el caso, sólo moverlo**
+([ADR 035](adr/035-el-caso-cambia-de-estado-por-una-funcion-no-por-un-update.md), que es el ADR 031 llevado
+de una función a seis).
+
+Las dos reglas salieron del grafo y no de una validación. **No se puede cerrar sin motivo** porque a `closed`
+sólo se llega desde `resolved` y a `resolved` no se llega sin `resolution_code`: no hay un `if` que lo
+compruebe. **Ni asignado a dos personas** porque asignar hace `select ... for update` y compara contra el
+dueño que vio la pantalla; hay una prueba que abre las dos transacciones a la vez y comprueba que la segunda
+se queda esperando, lee lo que escribió la primera y devuelve 409.
+
+Tres cosas que no estaban a la vista:
+
+1. **Revocar un permiso de tabla revoca también los de columna.** La migración le quita a la consola el
+   `update` sobre `cases`, y el `downgrade` no puede devolverlo con un `grant update on cases`: eso le daría
+   las dieciocho columnas en vez de las nueve que tenía. La migración carga la lista exacta.
+2. **La política de permisos necesitaba vocabulario para restar.** Cada migración lleva una copia congelada
+   de lo que concedió y una prueba compara la unión contra `db/permisos.py`; unión no es sólo suma, así que
+   ahora también lleva copia de lo que revocó, y la prueba las aplica en orden de revisión.
+3. **`case_activities` es append-only por trigger**, así que el `downgrade` que estrecha la restricción de
+   acciones tiene que apagar el trigger para borrar las filas `released`. Es el único lugar del repositorio
+   donde se borra auditoría, y está escrito así en la migración.
+
+Y una que se encontró de paso: los permisos sobre secuencias estaban declarados y nunca probados, y la
+declaración estaba mal para la ingesta y para la consola. Ahora hay una prueba que los compara contra
+`pg_sequences` fila por fila.
 
 **La consola ya tiene puerta.** Son 823 pruebas en el repositorio; 34 nuevas, 31 de ellas de la identidad del
 operador.
@@ -692,7 +727,7 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 | 0.1 Repositorio y estructura | **Hecho** |
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
 | 0.3 **Contrato de eventos v1** | **Hecho y verificado.** Los tres lenguajes compilan contra el mismo contrato y leen el mismo corpus |
-| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Treinta y cuatro ya, y una prueba que sostiene la regla |
+| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Treinta y cinco ya, y una prueba que sostiene la regla |
 | 0.5 Hardware investigado, sin comprar | **Hecho.** `HARDWARE.md` y el ADR 017 |
 | 0.6 Gestiones externas (datasets, flota) | **Mi parte, hecha.** Las tres verificaciones están cerradas; lo que queda necesita decisiones tuyas |
 
@@ -732,7 +767,7 @@ arrancó** por donde no depende de nadie:
 
 | Paso de la fase 2 | Estado |
 |---|---|
-| Esquema de datos con migraciones | **Hecho.** Diecinueve tablas, seis migraciones, 62 pruebas contra Postgres; ADR 023 y 024 |
+| Esquema de datos con migraciones | **Hecho.** Diecinueve tablas, siete migraciones, 66 pruebas contra Postgres; ADR 023 y 024 |
 | API de ingesta sobre el andamiaje de `shared/` | **Hecho.** `shared/` con la fábrica, el identificador de petición, el registro, la forma del error y el tope del cuerpo; ADR 025 y 026 |
 | Identidad del equipo: credencial propia y token corto | **Hecho.** `scrypt` sobre el secreto, token opaco de una hora verificado contra la base, y revocación que vale desde la petición siguiente (ADR 027) |
 | Ingesta idempotente con detección de huecos de `seq` | **Hecho.** Idempotente por `event_id`, el lote se acepta por evento (ADR 028), los huecos van al outbox por rangos y los tipos desconocidos se guardan textuales |
@@ -741,8 +776,8 @@ arrancó** por donde no depende de nadie:
 | Worker: el barrido del reloj | **Hecho.** Cierra como `auto_closed` / `expired` los casos vencidos que nadie atendió en doce horas, por fuera del outbox y con el permiso sobre una función y no sobre las columnas (ADR 031) |
 | API de la consola: la cola de casos | **Hecho.** `GET /v1/casos` y `GET /v1/casos/{caso}`, ordenadas por severidad y después por plazo, paginadas por llave y no por desplazamiento (ADR 032) |
 | API de la consola: la puerta | **Hecho.** El operador es una fila, la sesión un token opaco de doce horas, diez fallos bloquean la credencial quince minutos, y `cases.assigned_to` y `case_activities.actor` son claves foráneas a `operators` (ADR 034). Sin autorización todavía |
-| API de la consola: las transiciones del caso | **Lo siguiente.** Tomar, reconocer y cerrar con motivo escriben una fila de auditoría con un actor, y desde hoy hay de dónde sacarlo |
-| La consola | **Después.** Next.js sobre la cola que ya existe |
+| API de la consola: las transiciones del caso | **Hecho.** Seis funciones `security definer` —asignar, soltar, acusar, resolver, cerrar, anotar— y la consola sin `update` sobre `cases`; un caso no se cierra sin motivo ni queda asignado a dos personas (ADR 035) |
+| La consola | **Lo siguiente.** Next.js sobre la cola y las seis acciones que ya existen |
 
 ### Cómo se trabaja en este repositorio
 

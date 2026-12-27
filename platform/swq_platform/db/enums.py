@@ -60,6 +60,10 @@ class AccionDeCaso(StrEnum):
     OPENED = "opened"
     EVENT_ADDED = "event_added"
     ASSIGNED = "assigned"
+    RELEASED = "released"
+    """Devuelto a la cola. Es una acción y no la ausencia de una: sin esta fila, un caso que
+    cambia de dueño se ve en la tabla como un `assigned_to` que cambió solo (ADR 035)."""
+
     ACKNOWLEDGED = "acknowledged"
     NOTE_ADDED = "note_added"
     SEVERITY_CHANGED = "severity_changed"

@@ -360,26 +360,31 @@ def rutas() -> APIRouter:
         deshacer el producto cartesiano. Tres consultas sobre índices son más baratas que
         eso y mucho más fáciles de leer.
         """
-        fila = conexion.execute(
-            text(_SELECCION + " where c.id = :caso"), {"caso": caso}
-        ).one_or_none()
-        if fila is None:
-            raise CasoNoExiste(f"no hay ningún caso con id {caso}")
-        completo = conexion.execute(
-            text(
-                "select c.resolved_at, c.resolution_code, c.cause, c.notes "
-                "from cases c where c.id = :caso"
-            ),
-            {"caso": caso},
-        ).one()
-        return DetalleDelCaso(
-            **_en_la_cola(fila).model_dump(),
-            **dict(completo._mapping),
-            events=_eventos(conexion, caso),
-            activity=_actividad(conexion, caso),
-        )
+        return detalle_de(conexion, caso)
 
     return enrutador
+
+
+def detalle_de(conexion: Connection, caso: UUID) -> DetalleDelCaso:
+    """El caso entero. Está acá afuera porque lo devuelven dos cosas: el `GET` del detalle y
+    cada una de las transiciones (ADR 035), que terminan devolviendo el caso como quedó
+    para que la pantalla no tenga que pedirlo otra vez."""
+    fila = conexion.execute(text(_SELECCION + " where c.id = :caso"), {"caso": caso}).one_or_none()
+    if fila is None:
+        raise CasoNoExiste(f"no hay ningún caso con id {caso}")
+    completo = conexion.execute(
+        text(
+            "select c.resolved_at, c.resolution_code, c.cause, c.notes "
+            "from cases c where c.id = :caso"
+        ),
+        {"caso": caso},
+    ).one()
+    return DetalleDelCaso(
+        **_en_la_cola(fila).model_dump(),
+        **dict(completo._mapping),
+        events=_eventos(conexion, caso),
+        activity=_actividad(conexion, caso),
+    )
 
 
 def _eventos(conexion: Connection, caso: UUID) -> list[EventoDelCaso]:

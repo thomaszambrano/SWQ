@@ -32,6 +32,7 @@ from swq_platform.db.permisos import (
     INGESTA,
     PERMISOS,
     ROLES,
+    SECUENCIAS,
     WORKER,
 )
 
@@ -103,6 +104,11 @@ def test_la_migracion_y_la_politica_dicen_lo_mismo() -> None:
     —todavía no existía— y la vieja no se vuelve a tocar. Que la unión sea exactamente la
     política es lo mismo que exigía la versión anterior de esta prueba, y además permite
     que haya migraciones futuras sin reescribirla.
+
+    Unión no es sólo suma: una migración también puede **quitar**, y desde el ADR 035 hay
+    una que lo hace. Por eso las copias se aplican en orden de revisión y no en cualquiera,
+    y por eso una migración que revoca declara su `REVOCACIONES` igual que la que concede
+    declara su `PERMISOS`. Sin eso, la 0002 seguiría diciendo que la consola escribe casos.
     """
     congelado, actualizables, insertables, funciones = _politica_congelada()
     assert congelado == PERMISOS
@@ -129,7 +135,10 @@ def _politica_congelada() -> tuple[
     funciones: dict[str, tuple[str, ...]] = {}
     guion = ScriptDirectory.from_config(configuracion())
     for revision in sorted(guion.get_revisions("heads"), key=lambda r: r.revision):
-        for version in guion.iterate_revisions(revision.revision, "base"):
+        # De la base hacia la cabeza: lo que una migración revoca tiene que aplicarse
+        # después de lo que la anterior concedió, que es el único orden en que la política
+        # resultante significa algo.
+        for version in reversed(list(guion.iterate_revisions(revision.revision, "base"))):
             modulo = version.module
             for rol, tablas in getattr(modulo, "PERMISOS", {}).items():
                 destino = permisos.setdefault(rol, {})
@@ -142,6 +151,17 @@ def _politica_congelada() -> tuple[
             actualizables.update(getattr(modulo, "COLUMNAS_ACTUALIZABLES", {}))
             insertables.update(getattr(modulo, "COLUMNAS_INSERTABLES", {}))
             funciones.update(getattr(modulo, "FUNCIONES", {}))
+            for rol, tablas in getattr(modulo, "REVOCACIONES", {}).items():
+                for tabla, acciones in tablas.items():
+                    quedan = tuple(
+                        accion for accion in permisos[rol][tabla] if accion not in acciones
+                    )
+                    if quedan:
+                        permisos[rol][tabla] = quedan
+                    else:
+                        del permisos[rol][tabla]
+            for clave in getattr(modulo, "COLUMNAS_ACTUALIZABLES_REVOCADAS", ()):
+                del actualizables[clave]
     return permisos, actualizables, insertables, funciones
 
 
@@ -204,6 +224,47 @@ def test_el_execute_de_las_funciones_es_exactamente_el_declarado(motor: Engine) 
                     faltantes.append(f"{rol} execute {firma}")
     assert sobrantes == [], f"ejecución de sobra: {sobrantes}"
     assert faltantes == [], f"ejecución que falta: {faltantes}"
+
+
+def test_las_secuencias_concedidas_son_exactamente_las_declaradas(motor: Engine) -> None:
+    """La otra mitad de un `insert`: la tabla y su secuencia son dos permisos distintos.
+
+    Hasta el ADR 035 esto no se comprobaba, y la declaración decía de más: las tres
+    secuencias estaban concedidas a la ingesta y a la consola, que insertaban en dos de las
+    tres entre las dos. Un `usage` sobrante no deja escribir nada, pero deja gastar
+    identificadores, y una declaración que no se verifica deja de ser una declaración.
+    """
+    sobrantes: list[str] = []
+    faltantes: list[str] = []
+    with motor.connect() as conexion:
+        secuencias = [
+            fila[0]
+            for fila in conexion.execute(
+                text(
+                    "select sequencename from pg_sequences where schemaname = 'public' "
+                    "order by sequencename"
+                )
+            )
+        ]
+        assert secuencias, "no hay secuencias: la consulta no está mirando donde debe"
+        for rol in ROLES:
+            for secuencia in secuencias:
+                for accion in ("usage", "select", "update"):
+                    # `update` sobre una secuencia es `setval`: reescribir el contador. No
+                    # está concedido a nadie y por eso se espera siempre falso.
+                    espera = accion != "update" and secuencia in SECUENCIAS[rol]
+                    tiene = bool(
+                        conexion.execute(
+                            text("select has_sequence_privilege(:r, :s, :a)"),
+                            {"r": rol, "s": secuencia, "a": accion},
+                        ).scalar()
+                    )
+                    if tiene and not espera:
+                        sobrantes.append(f"{rol} {accion} {secuencia}")
+                    if espera and not tiene:
+                        faltantes.append(f"{rol} {accion} {secuencia}")
+    assert sobrantes == [], f"secuencias de sobra: {sobrantes}"
+    assert faltantes == [], f"secuencias que faltan: {faltantes}"
 
 
 def test_nadie_mas_tiene_permisos_sobre_el_esquema(motor: Engine) -> None:
@@ -355,24 +416,58 @@ def test_la_consola_lee_una_particion_por_su_nombre(como: Como, sembrada: None) 
         )
 
 
-def test_la_consola_atiende_un_caso(como: Como, sembrada: None) -> None:
+def test_la_consola_atiende_un_caso_por_la_funcion(como: Como, sembrada: None) -> None:
+    """La única manera que le queda de mover un caso, desde el ADR 035.
+
+    Lo que esta prueba ejercita y no se ve en la política: la función corre con los
+    privilegios de quien la creó, así que escribe `cases` y `case_activities` **aunque** el
+    rol que la llama no tenga ninguno de los dos permisos. Sin el `security definer`, el
+    `grant execute` no alcanzaría para nada.
+    """
     with como(CONSOLA) as conexion:
-        conexion.execute(
-            text("update cases set state = 'assigned', assigned_to = :a"),
-            {"a": filas.OPERADORA},
+        caso = conexion.execute(text("select id from cases limit 1")).scalar_one()
+        resultado = conexion.execute(
+            text("select swq_asignar_caso(:c, :a, :a, null, null)"),
+            {"c": caso, "a": filas.OPERADORA},
+        ).scalar_one()
+    assert resultado == "ok"
+
+
+def test_la_consola_ya_no_puede_mover_un_caso_a_mano(como: Como, sembrada: None) -> None:
+    """El permiso que el ADR 035 revoca, y la razón de todo lo demás: con este `update`
+    disponible, las seis funciones son una convención que cualquiera puede saltarse."""
+    with como(CONSOLA) as conexion:
+        _niega(conexion, "update cases set state = 'closed'")
+
+
+def test_la_consola_no_puede_escribir_auditoria_a_mano(como: Como, sembrada: None) -> None:
+    """La otra mitad: una auditoría que la consola puede escribir es una auditoría que puede
+    decir que alguien hizo algo que no hizo."""
+    with como(CONSOLA) as conexion:
+        _niega(
+            conexion,
+            "insert into case_activities (case_id, action) select id, 'closed' from cases",
         )
-        conexion.execute(
-            text(
-                "insert into case_activities (case_id, action, actor) "
-                "select id, 'assigned', :a from cases"
-            ),
-            {"a": filas.OPERADORA},
+
+
+def test_la_consola_no_puede_abrir_un_caso(como: Como, sembrada: None) -> None:
+    """Abrir casos es del worker: un caso nace de evidencia, no de alguien que lo escribe."""
+    with como(CONSOLA) as conexion:
+        _niega(
+            conexion,
+            "insert into cases (id, opened_at, state, severity) values (:i, now(), 'open', 'info')",
+            i=uuid4(),
         )
 
 
 def test_la_consola_no_puede_mover_la_apertura_de_un_caso(como: Como, sembrada: None) -> None:
     """`opened_at` es cuándo ocurrió el hecho, no cuándo alguien lo miró. Si se pudiera
-    editar, el tiempo de respuesta sería un número que la consola elige."""
+    editar, el tiempo de respuesta sería un número que la consola elige.
+
+    Desde el ADR 035 esto es redundante —no tiene `update` sobre ninguna columna de `cases`—
+    y se queda igual: el día que algo le devuelva la escritura, esta prueba es la que dice
+    que `opened_at` no entra en el trato.
+    """
     with como(CONSOLA) as conexion:
         _niega(conexion, "update cases set opened_at = now()")
 

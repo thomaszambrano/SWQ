@@ -29,7 +29,7 @@ en español.
 | `db/comparacion.py` | Cómo se compara el esquema declarado contra el de una base, en un solo lugar |
 | `db/dsn.py` | De dónde sale la cadena de conexión. Dos variables, porque son dos privilegios |
 | `db/migrar.py` | Correr las migraciones desde Python y no sólo desde la línea de comandos |
-| `db/migraciones/versions/` | `0001` el esquema, las particiones, los triggers y la siembra; `0002` los roles y los permisos; `0003` las credenciales y los tokens de los equipos; `0004` el rol del worker; `0005` el cierre por vencimiento; `0006` la identidad del operador |
+| `db/migraciones/versions/` | `0001` el esquema, las particiones, los triggers y la siembra; `0002` los roles y los permisos; `0003` las credenciales y los tokens de los equipos; `0004` el rol del worker; `0005` el cierre por vencimiento; `0006` la identidad del operador; `0007` las transiciones del caso |
 | `postgres.py` | Un Postgres efímero levantado con `initdb`, para pruebas y desarrollo sin Docker |
 
 Las dos decisiones de forma están en el [ADR 023](../docs/adr/023-el-sobre-en-columnas-el-payload-en-jsonb.md)
@@ -156,6 +156,12 @@ secretos de la flota, porque `device_credentials` no aparece en sus permisos ni 
 | --- | --- |
 | `GET /v1/casos` | La cola, por severidad y plazo. Filtra por `estado`, `severidad`, `vencidos` y `equipo`; se pagina con `desde` y `limite`. |
 | `GET /v1/casos/{caso}` | El caso con su evidencia —los eventos que lo componen, con el payload entero— y su auditoría. |
+| `POST /v1/casos/{caso}/asignacion` | Tomar el caso, o asignárselo a alguien. `if_assigned_to` dice a quién creía la pantalla que lo tenía. |
+| `DELETE /v1/casos/{caso}/asignacion` | Devolverlo a la cola. Lo puede hacer cualquiera y queda su nombre. |
+| `POST /v1/casos/{caso}/acuse` | «Lo estoy atendiendo yo»: para el reloj del tiempo de respuesta, y exige ser el dueño. |
+| `POST /v1/casos/{caso}/resolucion` | Resolver con `resolution_code` y, si hace falta, `cause`. |
+| `POST /v1/casos/{caso}/cierre` | Cerrar uno resuelto. No recibe motivo: ya está puesto desde que se resolvió. |
+| `POST /v1/casos/{caso}/notas` | Anotar el caso sin moverlo, incluso uno ya cerrado. |
 
 Tres decisiones de la cola, y están en el
 [ADR 032](../docs/adr/032-la-cola-ordena-por-severidad-y-pagina-por-llave.md):
@@ -202,11 +208,29 @@ Tres decisiones de la puerta, y la tercera es la que decide:
 Lo que todavía no hay es **autorización**: quien tiene sesión puede todo lo que puede la consola. No hay roles
 porque todavía no hay dos cosas que haya que hacer distinto, y una columna `role` que nadie lee no autoriza nada.
 
+**Y el caso se mueve por una función, no por un `update`.** Las seis transiciones son seis funciones
+`security definer` de la base, y la consola ni siquiera tiene `update` sobre `cases` ni `insert` sobre
+`case_activities`: lo único que le quedó es `execute`
+([ADR 035](../docs/adr/035-el-caso-cambia-de-estado-por-una-funcion-no-por-un-update.md)). Eso no es una
+preferencia de estilo. Con esos dos permisos, una máquina de estados escrita en Python es una convención:
+cualquier `update cases set state = 'closed'` la salta, y nada obliga a que se escriba la fila de auditoría.
+Las dos reglas que el `PLAN.md` pide para esta fase quedan así:
+
+- **No se puede cerrar sin motivo**, porque a `closed` sólo se llega desde `resolved` y a `resolved` no se
+  llega sin `resolution_code`. No hay un `if` que lo compruebe; es el grafo.
+- **Ni asignado a dos personas**, porque asignar hace `select ... for update` y compara contra el dueño que
+  vio la pantalla. Dos clics simultáneos se serializan y el segundo recibe un 409 —hay una prueba que abre
+  las dos transacciones a la vez—.
+
+Cada transición devuelve el caso completo, con su evidencia y su auditoría: lo que sigue a tomar un caso es
+mirarlo, y una segunda petición para eso es un viaje que no hace falta.
+
 | Archivo | Qué resuelve |
 | --- | --- |
 | `ops_api/app.py` | La fábrica del servicio, y la dependencia de sesión puesta sobre el router entero |
 | `ops_api/identidad.py` | La puerta: el alta, la sesión, el bloqueo por fallos y la revocación |
 | `ops_api/casos.py` | La cola y el detalle: el orden, la llave de paginación, los filtros y el cursor |
+| `ops_api/transiciones.py` | Las seis acciones sobre un caso: la forma de la petición y la traducción de lo que contestó la base |
 
 ## El worker
 
