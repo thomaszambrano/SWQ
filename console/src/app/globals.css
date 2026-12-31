@@ -238,7 +238,6 @@ button.principal {
 .aviso {
   padding: var(--paso) calc(var(--paso) * 1.5);
   border: 1px solid var(--critical);
-  border-left-width: 4px;
   border-radius: var(--radio);
   background: color-mix(in srgb, var(--critical) 12%, transparent);
   margin-bottom: calc(var(--paso) * 2);
