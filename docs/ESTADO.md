@@ -4,7 +4,7 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 
 ---
 
-## Última actualización: 27 de diciembre de 2026
+## Última actualización: 31 de diciembre de 2026
 
 ### Dónde vamos
 
@@ -18,11 +18,60 @@ ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el 
 abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**:
 el esquema de datos, encima de él la ingesta, encima de los dos un equipo simulado que ya entrega por HTTP
 de verdad, el worker que convierte eventos aceptados en casos y cierra los que nadie atendió, y `ops-api`,
-que es la cola por la que alguien los mira y que desde hoy pide credencial. Lo que falta de la fase 2 es la consola
-misma. La autenticación de operadores estaba puesta en la fase 4 y se adelantó, porque la auditoría del caso
-la necesitaba antes; las transiciones eran la deuda de la fase 3 y se pagaron el mismo día, porque sin actor
-no había cómo escribirlas, y detrás de ellas salieron los agregados, que son el otro punto de esa fase y el
-que dice si las anteriores midieron algo.
+que es la cola por la que alguien los mira y que pide credencial. Y desde hoy la consola misma, que era lo
+último que le faltaba a la fase 2: cinco rutas en Next.js encima de los endpoints que ya existían. La
+autenticación de operadores estaba puesta en la fase 4 y se adelantó, porque la auditoría del caso la
+necesitaba antes; las transiciones eran la deuda de la fase 3 y se pagaron el mismo día, porque sin actor no
+había cómo escribirlas, y detrás de ellas salieron los agregados, que son el otro punto de esa fase y el que
+dice si las anteriores midieron algo.
+
+De la fase 4 quedan las cuatro cosas que no son la cola: el refresco en vivo por SSE, el mapa dentro del
+detalle del caso, y las vistas de tendencia por conductor y de salud de la flota.
+
+### Hecho el 31 de diciembre
+
+**Y ahora hay pantalla.** Son 924 pruebas de Python en el repositorio —39 nuevas— más 26 del lado de la
+consola, y ninguna migración: lo que había que escribir era la interfaz encima de los endpoints que las dos
+sesiones anteriores dejaron listos ([ADR 037](adr/037-la-consola-no-le-habla-a-ops-api-desde-el-navegador.md)).
+
+`console/` es un paquete del workspace de pnpm con cinco rutas: `/entrar`, `/casos` —la cola, con los filtros
+en la URL y la paginación por la llave opaca del ADR 032—, `/casos/[caso]` —los hechos, la evidencia entera,
+la auditoría y las seis acciones del ADR 035— y `/indicadores`, la tabla de los tres números del ADR 036 por
+flota, conductor o equipo.
+
+La decisión de la que cuelga todo lo demás es que **el navegador no conoce a `ops-api`**. El navegador le
+habla a la consola y la consola le habla a `ops-api`, así que el token opaco del ADR 034 vive en una cookie
+`httpOnly` que ningún script puede leer, y `ops-api` sigue sin necesitar CORS porque nadie de afuera lo llama.
+La guarda no es una convención: `cliente.ts` y `sesion.ts` empiezan con `import "server-only"`, y un
+componente de cliente que los importe no compila. Es el mismo criterio con el que el permiso vive en la
+columna y la transición en una función de Postgres —la regla donde no se puede saltar— aplicado al único lado
+donde saltársela es un import distraído.
+
+Lo demás son tres decisiones de pantalla:
+
+1. **Una cola es una URL.** Los filtros son formularios `method="get"`, así que
+   `/casos?severidad=critical&vencidos=true` se pega en un chat y le abre a otra persona exactamente lo que
+   estabas mirando. Un valor que no esté en el contrato se ignora en vez de reventar: una URL vieja tiene que
+   dar una cola, no un error.
+2. **El color está reservado.** Una hoja de estilos a mano, sin framework, y lo único con color son las tres
+   severidades, `vencido` y `atendido`. En una pantalla que alguien mira ocho horas, cuando todo tiene color
+   no señala nada. Y donde `ops-api` contestó `null` la celda dice `—`, que es la regla del ADR 016 llevada a
+   la pantalla: una cobertura que todavía no existe no se pinta como 0%.
+3. **El tiempo relativo se calcula en el navegador.** «Hace tres minutos» calculado en el servidor es falso a
+   los cuatro; el servidor manda ISO y `Momento.tsx` lo repinta cada quince segundos.
+
+**Dos cosas salieron de escribir esto y arreglaron código de ayer.** La primera: la ventana de los indicadores
+iba a ser un par de `datetime-local`, y ese input entrega un instante **sin zona horaria**. Comparado contra
+el `now` con zona del servidor eso no da una ventana rara: da un 500. Ahora `ops-api` contesta 422
+`ventana-invalida` —«tiene que traer la zona horaria»— y la consola manda ISO con `Z` calculado del lado del
+servidor, entre presets de 1, 7, 30 y 90 días.
+
+La segunda es la que justifica `platform/tests/test_tipos_de_la_consola.py`, que lee `console/src/ops/tipos.ts`
+y compara campo por campo, y nulo por nulo, contra los modelos de Pydantic de `ops-api`. La primera vez que
+corrió encontró que la consola había inventado dos severidades —`high` y `medium`, que no existen ni en el
+contrato ni en la base— y que por lo tanto la mitad de la cola se habría pintado con una clase de CSS
+inexistente. La prueba está en Python a propósito: esa suite se corre siempre, y una guarda que viviera sólo
+dentro de `console/` se ejecutaría cuando alguien se acuerde de entrar a esa carpeta.
 
 ### Hecho el 27 de diciembre
 
@@ -763,7 +812,7 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 | 0.1 Repositorio y estructura | **Hecho** |
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
 | 0.3 **Contrato de eventos v1** | **Hecho y verificado.** Los tres lenguajes compilan contra el mismo contrato y leen el mismo corpus |
-| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Treinta y seis ya, y una prueba que sostiene la regla |
+| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Treinta y siete ya, y una prueba que sostiene la regla |
 | 0.5 Hardware investigado, sin comprar | **Hecho.** `HARDWARE.md` y el ADR 017 |
 | 0.6 Gestiones externas (datasets, flota) | **Mi parte, hecha.** Las tres verificaciones están cerradas; lo que queda necesita decisiones tuyas |
 
@@ -814,7 +863,7 @@ arrancó** por donde no depende de nadie:
 | API de la consola: la puerta | **Hecho.** El operador es una fila, la sesión un token opaco de doce horas, diez fallos bloquean la credencial quince minutos, y `cases.assigned_to` y `case_activities.actor` son claves foráneas a `operators` (ADR 034). Sin autorización todavía |
 | API de la consola: las transiciones del caso | **Hecho.** Seis funciones `security definer` —asignar, soltar, acusar, resolver, cerrar, anotar— y la consola sin `update` sobre `cases`; un caso no se cierra sin motivo ni queda asignado a dos personas (ADR 035) |
 | Agregados: por 1.000 km monitoreados, respuesta y confirmación | **Hecho.** `GET /v1/indicadores`, una sola consulta sobre el turno como unidad, sin migración y con los `null` como parte del contrato (ADR 036) |
-| La consola | **Lo siguiente.** Next.js sobre la cola y las seis acciones que ya existen |
+| La consola | **Hecha la primera vuelta.** Next.js, cinco rutas: la puerta, la cola con filtros en la URL, el detalle con la evidencia y las seis acciones, y los indicadores. El navegador no conoce a `ops-api` y el token vive en una cookie `httpOnly` (ADR 037). Falta el refresco en vivo, el mapa y las dos vistas de tendencia |
 
 ### Cómo se trabaja en este repositorio
 
@@ -824,7 +873,13 @@ uvx pre-commit install-hooks  # una vez: compila gitleaks (necesita Go)
 uv sync --all-packages        # entorno de Python
 uv run pytest                 # pruebas
 uv run ruff check . && uv run mypy
+pnpm install                  # workspace de TypeScript: contracts/ts y console
+pnpm --filter @swq/console test && pnpm --filter @swq/console typecheck
 ```
+
+La consola necesita a `ops-api` en `http://127.0.0.1:8001` —`SWQ_OPS_API` lo cambia—, y ese puerto no es el
+de por omisión a propósito: la ingesta ya ocupa el 8000, así que levantar los dos servicios sin decir nada
+deja al segundo sin arrancar.
 
 Sin `install-hooks`, la prueba de la guarda de secretos se salta en local, avisando. En CI no se salta
 nunca: ahí falla.

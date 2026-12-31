@@ -1,0 +1,261 @@
+/*
+ * La hoja entera de la consola, sin framework.
+ *
+ * Sin Tailwind y sin librería de componentes porque lo que esta pantalla necesita no es un
+ * sistema de diseño: son seis colores que significan algo —cuatro severidades, vencido y
+ * atendido—, una tabla densa que se lee de reojo y tipografía grande. Un framework de CSS
+ * resolvería lo que no es el problema y agregaría un paso de compilación al camino crítico.
+ *
+ * Las severidades son el único color con significado, y por eso ninguna otra cosa de la
+ * pantalla es roja: si el botón de guardar fuera rojo, el rojo dejaría de querer decir
+ * «crítico». El modo oscuro es el que manda porque la central trabaja de noche.
+ */
+
+:root {
+  color-scheme: dark;
+
+  --fondo: #0d1117;
+  --fondo-alto: #161b22;
+  --fondo-fila: #11161d;
+  --borde: #2b313a;
+  --texto: #e6edf3;
+  --texto-tenue: #8d99a8;
+
+  --critical: #f85149;
+  --warning: #d29922;
+  --info: #6e7681;
+  --vencido: #f85149;
+  --atendido: #3fb950;
+  --acento: #388bfd;
+
+  --radio: 6px;
+  --paso: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--fondo);
+  color: var(--texto);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+a {
+  color: var(--acento);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------------------ la barra de arriba */
+
+.barra {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--paso) * 2);
+  padding: var(--paso) calc(var(--paso) * 2);
+  border-bottom: 1px solid var(--borde);
+  background: var(--fondo-alto);
+}
+
+.barra h1 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: 0.04em;
+}
+
+.barra nav {
+  display: flex;
+  gap: calc(var(--paso) * 2);
+  flex: 1;
+}
+
+.barra .quien {
+  color: var(--texto-tenue);
+  font-size: 0.85rem;
+}
+
+main {
+  padding: calc(var(--paso) * 2);
+}
+
+/* ------------------------------------------------------------------------ la cola */
+
+.cola {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.cola th {
+  text-align: left;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--texto-tenue);
+  font-weight: 600;
+  padding: var(--paso);
+  border-bottom: 1px solid var(--borde);
+  white-space: nowrap;
+}
+
+.cola td {
+  padding: var(--paso);
+  border-bottom: 1px solid var(--borde);
+  vertical-align: baseline;
+}
+
+.cola tbody tr:nth-child(even) {
+  background: var(--fondo-fila);
+}
+
+.cola tbody tr:hover {
+  background: var(--fondo-alto);
+}
+
+/* La franja de severidad del borde izquierdo. Es lo que se ve antes de leer: una columna de
+   color que dice de qué se trata la fila sin pasar por el texto. */
+.cola td:first-child {
+  border-left: 4px solid var(--severidad, transparent);
+}
+
+.sev-critical {
+  --severidad: var(--critical);
+}
+.sev-warning {
+  --severidad: var(--warning);
+}
+.sev-info {
+  --severidad: var(--info);
+}
+
+.etiqueta {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--severidad, var(--borde));
+  color: var(--severidad, var(--texto-tenue));
+  white-space: nowrap;
+}
+
+.vencido {
+  color: var(--vencido);
+  font-weight: 600;
+}
+
+.atendido {
+  color: var(--atendido);
+}
+
+.tenue {
+  color: var(--texto-tenue);
+}
+
+/* ------------------------------------------------------------------------ formularios */
+
+form.puerta {
+  max-width: 22rem;
+  margin: 12vh auto;
+  padding: calc(var(--paso) * 3);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--fondo-alto);
+}
+
+form.puerta h1 {
+  margin: 0 0 calc(var(--paso) * 2);
+  font-size: 1.1rem;
+}
+
+label {
+  display: block;
+  margin-bottom: var(--paso);
+  font-size: 0.85rem;
+  color: var(--texto-tenue);
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: var(--paso);
+  margin-top: 4px;
+  background: var(--fondo);
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  font: inherit;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+
+button {
+  padding: var(--paso) calc(var(--paso) * 2);
+  background: var(--fondo);
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--acento);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+button.principal {
+  background: var(--acento);
+  border-color: var(--acento);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------ los avisos */
+
+.aviso {
+  padding: var(--paso) calc(var(--paso) * 1.5);
+  border: 1px solid var(--critical);
+  border-left-width: 4px;
+  border-radius: var(--radio);
+  background: color-mix(in srgb, var(--critical) 12%, transparent);
+  margin-bottom: calc(var(--paso) * 2);
+}
+
+.aviso .peticion {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--texto-tenue);
+  font-family: ui-monospace, monospace;
+}
+
+.vacio {
+  padding: calc(var(--paso) * 4);
+  text-align: center;
+  color: var(--texto-tenue);
+  border: 1px dashed var(--borde);
+  border-radius: var(--radio);
+}

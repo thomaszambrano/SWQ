@@ -269,6 +269,21 @@ select coalesce(e.key, a.key) as key,
 """
 
 
+def _con_zona(valor: datetime | None, campo: str) -> datetime | None:
+    """Rechaza un instante sin zona en vez de adivinarle una.
+
+    Pydantic acepta `2026-12-01T00:00` y devuelve un `datetime` ingenuo, y mezclarlo con el
+    `datetime.now(UTC)` del otro extremo es un `TypeError` —un 500 por un parámetro de URL—.
+    Ponerle UTC a la fuerza sería peor que el 500: acá son las cinco de la tarde cuando en UTC
+    son las diez de la noche, así que «desde la medianoche» mediría la ventana corrida cinco
+    horas y la pantalla no tendría cómo notarlo. Un instante sin zona es una pregunta
+    incompleta, y la respuesta correcta es decirlo.
+    """
+    if valor is None or valor.tzinfo is not None:
+        return valor
+    raise VentanaInvalida(f"`{campo}` tiene que traer la zona horaria, por ejemplo `Z` o `-05:00`")
+
+
 def _razon(numerador: object, denominador: object, escala: float = 1.0) -> float | None:
     """`None` y no cero cuando no hay con qué dividir. Es la regla del ADR 016 puesta en una
     función, para que ninguno de los tres indicadores la olvide por su cuenta.
@@ -350,8 +365,8 @@ def rutas() -> APIRouter:
         del corte. Repartirlo por `occurred_at` partiría el numerador sin partir el
         denominador, y la razón de los dos dejaría de significar algo.
         """
-        fin = hasta or datetime.now(UTC)
-        inicio = desde or fin - VENTANA_POR_OMISION
+        fin = _con_zona(hasta, "hasta") or datetime.now(UTC)
+        inicio = _con_zona(desde, "desde") or fin - VENTANA_POR_OMISION
         if inicio >= fin:
             raise VentanaInvalida("`desde` tiene que ser anterior a `hasta`")
         if fin - inicio > VENTANA_MAXIMA:

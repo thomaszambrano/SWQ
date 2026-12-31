@@ -142,8 +142,12 @@ Cuatro cosas que el endpoint hace y que no se ven en la firma:
 ## La consola
 
 ```bash
-uv run uvicorn --factory swq_platform.ops_api:crear
+uv run uvicorn --factory swq_platform.ops_api:crear --port 8001
 ```
+
+El puerto va escrito: por omisión uvicorn toma el 8000 y la ingesta ya lo pide, de modo que levantar los dos
+servicios sin decir nada deja al segundo sin arrancar. `console/` busca este servicio en
+`http://127.0.0.1:8001` salvo que `SWQ_OPS_API` diga otra cosa.
 
 Es el reverso exacto de la ingesta. Del otro lado no hay aparatos ajenos sino operadores de una central, y
 eso invierte las reglas: lee casi todo, no puede escribir evidencia —la consola no tiene `insert` sobre

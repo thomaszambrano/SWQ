@@ -58,6 +58,7 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [034](034-el-operador-es-una-fila-y-la-sesion-un-token-opaco.md) | El operador es una fila de la base, y su sesión un token opaco | 27 dic 2026 |
 | [035](035-el-caso-cambia-de-estado-por-una-funcion-no-por-un-update.md) | El caso cambia de estado por una función, no por un update | 27 dic 2026 |
 | [036](036-los-indicadores-se-calculan-sobre-el-turno.md) | Los indicadores se calculan sobre el turno | 27 dic 2026 |
+| [037](037-la-consola-no-le-habla-a-ops-api-desde-el-navegador.md) | La consola no le habla a `ops-api` desde el navegador | 31 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -142,3 +143,14 @@ decisiones son de honestidad y no de cálculo: la tasa del ADR 016 no viaja nunc
 —no cero— cuando no hubo kilómetros que dividir; el tiempo de respuesta va en percentiles, porque un promedio
 con un caso de catorce horas adentro dice un número que no le pasó a nadie; y la tasa de confirmación se
 calcula sólo entre veredictos, porque un caso vencido no es una opinión sobre el detector.
+
+El 037 es el de la pantalla, y la pregunta que contesta es dónde vive el token que el 034 emitió. En el
+navegador vale lo que vale el script menos cuidadoso que cargue la página, así que no entra ahí: la consola
+le habla a `ops-api` sólo desde el servidor, el token queda en una cookie `httpOnly` que ningún script lee, y
+la guarda es `import "server-only"` —el empaquetador falla, no un revisor atento—. De paso resuelve la copia:
+los tipos del JSON se escriben a mano y una prueba de Python los compara campo por campo contra los modelos
+de Pydantic, que es como se encontró que la consola había inventado dos severidades que el contrato no tiene.
+Lo demás son decisiones de pantalla con la misma lógica: los filtros viven en la URL, de modo que una cola se
+pueda pegar en un chat; el color se reserva a las severidades y al vencimiento, porque una pantalla donde
+todo tiene color no señala nada; y la ventana de los indicadores se elige entre presets, porque un
+`datetime-local` entrega un instante sin zona, que no es un instante.

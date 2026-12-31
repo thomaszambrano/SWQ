@@ -327,6 +327,27 @@ def test_una_ventana_que_no_se_puede_calcular_es_un_422(
     assert respuesta.json()["type"] == "urn:swq:error:ventana-invalida"
 
 
+@pytest.mark.parametrize(
+    "parametros",
+    [
+        {"desde": "2026-12-01T00:00"},
+        {"hasta": "2026-12-10T00:00"},
+        {"desde": "2026-12-01T00:00", "hasta": "2026-12-10T00:00"},
+    ],
+)
+def test_un_instante_sin_zona_es_un_422_y_no_un_500(
+    cliente: TestClient, parametros: dict[str, str]
+) -> None:
+    """Pydantic acepta un instante ingenuo, y mezclarlo con el `now(UTC)` del otro extremo
+    reventaba con un `TypeError`: un 500 por un parámetro de URL. Ponerle UTC a la fuerza
+    sería peor, porque acá son las cinco de la tarde cuando en UTC son las diez de la noche:
+    la ventana saldría corrida cinco horas y la pantalla no tendría cómo notarlo."""
+    respuesta = cliente.get("/v1/indicadores", params=parametros)
+    assert respuesta.status_code == 422
+    assert respuesta.json()["type"] == "urn:swq:error:ventana-invalida"
+    assert "zona" in respuesta.json()["detail"]
+
+
 def test_sin_fechas_la_ventana_son_los_ultimos_siete_dias(cliente: TestClient) -> None:
     respuesta = cliente.get("/v1/indicadores")
     assert respuesta.status_code == 200
