@@ -136,6 +136,13 @@ jobs:
       - name: Conformidad contra el corpus dorado
         run: pnpm test
 
+      # La consola se compila acá y no sólo se tipa, porque `tsc` no ve la frontera entre
+      # servidor y cliente: `import "server-only"` es la guarda del ADR 037 y la hace valer
+      # el empaquetador. Un componente de cliente que importe el token rompe este paso y
+      # ningún otro.
+      - name: Compilar la consola
+        run: pnpm build
+
   kotlin:
     name: Kotlin — compilación y conformidad
     runs-on: ubuntu-latest

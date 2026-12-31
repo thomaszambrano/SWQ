@@ -302,6 +302,12 @@ casos, calcular agregados, vencer SLA, mandar notificaciones.
 
 Ese worker es la pieza que convierte eventos en casos, o sea el producto.
 
+> **Corregido al implementarlo:** el worker existe y es el de arriba, pero sin Redis. El `outbox` de §4.4 ya
+> es una cola transaccional, y leerlo con `for update skip locked` da la concurrencia sin agregar una segunda
+> fuente de verdad. El motivo está en el
+> [ADR 029](adr/029-el-worker-lee-el-outbox-de-la-base-no-una-cola-aparte.md), y la regla de agrupación que
+> §6 dejaba a medias, en el [ADR 030](adr/030-un-caso-por-turno-y-ventana-y-la-cantidad-sube-un-escalon.md).
+
 ### 4.4 Base de datos
 
 - **Postgres administrado** (Neon, Supabase Cloud o RDS). Se va el Supabase self-hosted: operarlo no aporta nada

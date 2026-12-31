@@ -46,7 +46,7 @@ from swq_contracts import (
 from .eventos import armar
 from .outbox import Outbox
 from .reloj import Reloj, reloj_de
-from .transporte import EnvioFallido, Transporte
+from .transporte import EnvioFallido, EquipoRevocado, Transporte
 
 EQUIPO = "dev_0123456789abcdef"
 DETECTOR = "0.1.0"
@@ -110,6 +110,9 @@ class Equipo:
         self.estado = MonitoringState.ACTIVE
         self.intentos_fallidos = 0
         self.espera_ms = 0
+        self.revocado = False
+        """El servidor dijo que este equipo ya no es de la flota. No se vuelve a `False`:
+        volver a hablar es una decisión de quien lo vuelve a enrolar, no del equipo."""
 
         self._seq = 0
         self._estado_desde_ms = 0
@@ -290,14 +293,22 @@ class Equipo:
 
     @property
     def puede_enviar(self) -> bool:
-        """Falso mientras corre la espera del reintento. El equipo la respeta solo."""
-        return self.reloj.uptime_ms >= self._proximo_intento_ms
+        """Falso mientras corre la espera del reintento, y para siempre si fue revocado.
+
+        El equipo respeta la espera solo. Y la revocación no tiene vuelta atrás en esta
+        instancia: un `403` significa dejar de hablar, no esperar más (ADR 027).
+        """
+        return not self.revocado and self.reloj.uptime_ms >= self._proximo_intento_ms
 
     def enviar(self) -> int:
         """Un intento de envío. Devuelve cuántos eventos confirmó el servidor.
 
-        Lo que el servidor no confirma vuelve a la cola, no se pierde y no se duplica en el
-        equipo: el duplicado, si lo hay, es del lado del servidor y es por eso que deduplica.
+        Tres finales, y el tercero es el que se olvida. Lo que el servidor confirma se borra;
+        lo que **no menciona** vuelve a la cola, no se pierde y no se duplica en el equipo —el
+        duplicado, si lo hay, es del lado del servidor y es por eso que deduplica—; y lo que
+        rechaza de forma definitiva se borra contándolo como pérdida (ADR 028), porque
+        reintentarlo da el mismo resultado para siempre y mientras lo reintente está ocupando
+        el lugar de los eventos que sí van a entrar.
         """
         if not self.puede_enviar:
             return 0
@@ -305,15 +316,21 @@ class Equipo:
         if not lote:
             return 0
         try:
-            aceptados = self.transporte.enviar(lote)
+            recibo = self.transporte.enviar(lote)
+        except EquipoRevocado:
+            # No se reencola y no se reintenta: el lote se queda en vuelo y el equipo se
+            # calla. Que la cola quede como estaba es deliberado — si el equipo vuelve a la
+            # flota, lo que no alcanzó a entregar sigue ahí.
+            self.revocado = True
+            return 0
         except EnvioFallido:
             self.outbox.devolver(evento.event_id for evento in lote)
             self._fallo()
             return 0
-        confirmados = self.outbox.confirmar(aceptados)
-        pendientes = [
-            evento.event_id for evento in lote if evento.event_id not in frozenset(aceptados)
-        ]
+        confirmados = self.outbox.confirmar(recibo.aceptados)
+        self.outbox.rechazar(recibo.ids_rechazados)
+        resueltos = frozenset(recibo.aceptados) | frozenset(recibo.ids_rechazados)
+        pendientes = [evento.event_id for evento in lote if evento.event_id not in resueltos]
         self.outbox.devolver(pendientes)
         if pendientes:
             self._fallo()
@@ -329,7 +346,9 @@ class Equipo:
         """
         enviados = 0
         for _ in range(intentos):
-            if len(self.outbox) == 0:
+            if len(self.outbox) == 0 or self.revocado:
+                # Revocado se chequea aquí y no solo en `enviar`: si no, el lazo gastaría los
+                # veinte intentos adelantando un reloj que ya no espera nada.
                 return enviados
             if not self.puede_enviar:
                 self.avanzar(self._proximo_intento_ms - self.reloj.uptime_ms)

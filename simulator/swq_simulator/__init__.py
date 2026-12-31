@@ -9,6 +9,7 @@ Y la otra regla, del README del paquete: si el simulador puede hacer algo que el
 no podría, deja de servir para probar.
 """
 
+from .entrega import TransporteHTTP
 from .equipo import (
     DETECTOR,
     EQUIPO,
@@ -30,7 +31,14 @@ from .outbox import (
     tipos_del_contrato,
 )
 from .reloj import Reloj, RelojInconsistente, reloj_de
-from .transporte import EnvioFallido, ServidorEnMemoria, Transporte
+from .transporte import (
+    EnvioFallido,
+    EquipoRevocado,
+    Rechazo,
+    Recibo,
+    ServidorEnMemoria,
+    Transporte,
+)
 
 __all__ = [
     "CLASE_POR_TIPO",
@@ -47,13 +55,17 @@ __all__ = [
     "EnvioFallido",
     "Equipo",
     "EquipoInconsistente",
+    "EquipoRevocado",
     "Hostilidad",
     "Outbox",
+    "Rechazo",
+    "Recibo",
     "RedHostil",
     "Reloj",
     "RelojInconsistente",
     "ServidorEnMemoria",
     "Transporte",
+    "TransporteHTTP",
     "armar",
     "clase_de",
     "como_tipo_desconocido",

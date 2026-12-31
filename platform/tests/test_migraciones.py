@@ -76,9 +76,9 @@ def test_subir_y_bajar_deja_la_base_como_estaba(vacia: Engine) -> None:
     assert sobrantes == []
     with vacia.connect() as conexion:
         funciones = conexion.execute(
-            text("select proname from pg_proc where proname = 'swq_solo_insertar'")
+            text("select proname from pg_proc where proname like 'swq\\_%' order by proname")
         ).scalars()
-        assert list(funciones) == []
+        assert list(funciones) == [], "una función que sobrevive al `downgrade` lo deja a medias"
         # Los roles sobreviven a propósito —son del clúster, no de la base— pero sus
         # permisos sobre esta base no.
         con_permiso = conexion.execute(

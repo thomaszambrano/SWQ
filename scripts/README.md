@@ -7,6 +7,7 @@ estándar de Python, porque algunas corren en CI antes de que exista un entorno 
 
 | Script | Para qué |
 |---|---|
+| `hacer_pdf.py` | Convierte un documento de `docs/` en PDF imprimible, con pandoc y Chrome headless. Para los documentos que se usan lejos del computador, como la hoja de campo de la grabación. El PDF es derivado y está en `.gitignore`; la fuente es el `.md`. |
 | `verificar_gitleaks.py` | Prueba controlada de la guarda de secretos: demuestra que un PAT de GitHub sintético es rechazado, que se rechaza por la regla correcta, y que un archivo inocuo no se marca. Corre en CI y desde `tests/test_guardas_secretos.py`. |
 
 ## Qué no

@@ -95,6 +95,17 @@ def test_el_payload_tiene_que_ser_un_objeto(conexion: Connection) -> None:
         )
 
 
+def test_un_tema_que_nadie_atiende_no_entra_en_el_outbox(conexion: Connection) -> None:
+    """El vocabulario del `outbox` es la lista de lo que el worker sabe atender (ADR 031), y
+    `case_sla_due` salió de ella. Un tema sin manejador es una fila que se queda pendiente
+    para siempre contando intentos; la restricción la frena en el `insert`, que es donde
+    todavía hay alguien a quien devolverle el error.
+    """
+    filas.equipo(conexion)
+    with pytest.raises(IntegrityError):
+        filas.aviso(conexion, topic="case_sla_due")
+
+
 def test_una_severidad_que_el_contrato_no_tiene_no_entra(conexion: Connection) -> None:
     filas.equipo(conexion)
     with pytest.raises(IntegrityError):
@@ -186,9 +197,10 @@ def test_la_bitacora_del_caso_no_se_puede_modificar(conexion: Connection) -> Non
     """`case_activities` es lo que se le muestra a alguien cuando pregunta por qué se
     cerró un caso. Una bitácora editable no contesta esa pregunta."""
     identificador = filas.caso(conexion)
+    quien = filas.operador(conexion)
     conexion.execute(
-        text("insert into case_activities (case_id, action, actor) values (:c, 'opened', 'x')"),
-        {"c": identificador},
+        text("insert into case_activities (case_id, action, actor) values (:c, 'opened', :a)"),
+        {"c": identificador, "a": quien},
     )
     with pytest.raises(DatabaseError):
         conexion.execute(text("update case_activities set note = 'otra cosa'"))

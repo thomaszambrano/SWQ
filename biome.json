@@ -8,6 +8,7 @@
       "**/*.mjs",
       "**/*.json",
       "!**/node_modules",
+      "!**/.impeccable",
       "!**/.venv",
       "!contracts/golden",
       "!contracts/schema",

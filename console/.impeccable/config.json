@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "console/src/app/globals.css"
+        ],
+        "createdAt": "2026-12-31T16:57:02.885Z",
+        "reason": "Decidido por Claude y registrado en docs/adr/037: la franja de 4px del borde izquierdo de .cola td:first-child es la codificacion de la severidad en una tabla densa de despacho, no un acento decorativo de tarjeta. Es la unica senal que se ve antes de leer el texto, y el ADR reserva el color a las tres severidades justamente para eso."
+      }
+    ]
+  }
+}

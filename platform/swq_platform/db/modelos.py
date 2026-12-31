@@ -36,6 +36,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -84,6 +85,162 @@ class Equipo(Modelo):
     puede ingerir más. Borrar la fila dejaría eventos huérfanos, que es exactamente la
     evidencia que alguien va a pedir."""
     created_at: Mapped[datetime] = columna_creado_en()
+
+
+class CredencialDeEquipo(Modelo):
+    """El secreto de larga vida de un equipo, en tabla aparte de `devices` a propósito.
+
+    Aparte porque la consola tiene `select` sobre `devices` —necesita listar la flota— y no
+    puede tenerlo sobre esto. Un hash de scrypt no es un secreto en claro, pero es material
+    con el que alguien puede trabajar sin prisa y fuera de línea, y no hay ninguna pantalla
+    de la consola que lo necesite. Sin esta tabla no hay nada que conceder, y por eso esta
+    tabla no aparece en los permisos de la consola ni con `select`.
+
+    `secret_hash` guarda el algoritmo y sus parámetros adentro, no sólo el digest: el día
+    que haya que endurecer scrypt, las credenciales viejas tienen que seguir verificándose
+    con los parámetros con que se crearon, o el endurecimiento saca de línea a la flota
+    entera.
+    """
+
+    __tablename__ = "device_credentials"
+
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.device_id"), primary_key=True)
+    secret_hash: Mapped[str] = mapped_column(Text)
+    """`scrypt$n$r$p$<salt en base64>$<digest en base64>`."""
+    created_at: Mapped[datetime] = columna_creado_en()
+    rotated_at: Mapped[datetime | None] = mapped_column()
+    """Cuándo se reemplazó el secreto. Una fila por equipo: rotar sobrescribe, y lo que
+    queda es la fecha. El histórico de secretos no sirve de nada y guardarlo multiplica
+    por diez lo que se pierde en una fuga."""
+
+
+class TokenDeEquipo(Modelo):
+    """Un token de vida corta, guardado como hash y verificado contra la base (ADR 027).
+
+    La llave es el hash y no un serial: la consulta de cada petición es exactamente
+    «¿existe esta fila?», y con el hash como llave primaria eso es una búsqueda por índice
+    único sin tabla intermedia.
+
+    Se guarda el hash y no el token por la misma razón que con una contraseña: un volcado
+    de esta tabla —un respaldo mal guardado, un `select` en una consola de soporte— daría
+    tokens usables hasta que expiren. SHA-256 sin sal alcanza acá y scrypt no: el token son
+    32 bytes aleatorios, así que no hay diccionario que probar, y el costo de scrypt se
+    pagaría en **cada** petición de ingesta en vez de una vez por hora.
+    """
+
+    __tablename__ = "device_tokens"
+    __table_args__ = (Index("ix_device_tokens_expiran", "expires_at"),)
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.device_id"), index=True)
+    issued_at: Mapped[datetime] = columna_creado_en()
+    expires_at: Mapped[datetime] = mapped_column()
+    """No hay columna de revocación, y es una decisión: revocar un equipo es poner
+    `devices.revoked_at`, y la comprobación de cada petición lee las dos tablas, así que un
+    equipo revocado deja de entrar de inmediato sin tener que ir a buscar sus tokens. Las
+    filas vencidas las barre un trabajo de limpieza; mientras no se barran, no sirven."""
+
+
+class Operador(Modelo):
+    """Quién atiende los casos. Es la fila que le faltaba a `cases.assigned_to`.
+
+    Hasta hoy `assigned_to` era un `varchar(80)` suelto: un caso se podía asignar a
+    «despachador@flota», a «Juan», o a una cadena vacía de ochenta espacios, y las tres
+    cosas eran igual de válidas para la base. Con esta tabla y la llave foránea, asignar un
+    caso a alguien que no existe deja de ser posible, que es la mitad del criterio de
+    salida de la fase 3 —un caso no puede quedar asignado a dos personas ni a ninguna— y es
+    la misma postura del ADR 024: lo que no se puede escribir mal no hay que corregirlo
+    después.
+
+    `operator_id` es el nombre con el que entra, no un serial: es lo que queda escrito en la
+    auditoría de cada caso, y una auditoría que dice `7` en vez de `tosorio` necesita un
+    `join` para significar algo. Ochenta caracteres porque son los que ya tenían
+    `cases.assigned_to` y `case_activities.actor`, así que la llave foránea entra sin
+    reescribir dos columnas.
+
+    No hay columna de rol, y es deliberado. «Autenticado» no es «autorizado para ver esta
+    flota» (ADR 033), pero un rol que nadie consulta no autoriza nada: es una columna que
+    da la sensación de que la pregunta está resuelta. La autorización llega cuando haya una
+    segunda flota, y ese día es una decisión con su propio ADR.
+    """
+
+    __tablename__ = "operators"
+    __table_args__ = (UniqueConstraint("email", name="uq_operators_email"),)
+
+    operator_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str | None] = mapped_column(String(200))
+    """Opcional, y único cuando está. Hoy no se usa para entrar —se entra con
+    `operator_id`— y existe para poder avisarle a alguien. El día que se entre con el
+    correo, cambiar la llave de autenticación sin cambiar la llave de la auditoría es
+    exactamente lo que esta separación permite."""
+    revoked_at: Mapped[datetime | None] = mapped_column()
+    """Se revoca, no se borra, por la misma razón que un equipo: sus filas de auditoría son
+    la evidencia de quién atendió qué, y borrar la fila las dejaría apuntando al vacío."""
+    created_at: Mapped[datetime] = columna_creado_en()
+
+
+class CredencialDeOperador(Modelo):
+    """La contraseña del operador, en tabla aparte igual que la del equipo.
+
+    Aparte por la misma razón de la credencial del equipo y por una más. La razón de
+    siempre: un `select *` sobre la tabla de personas nunca debe devolver un hash, y
+    Postgres concede `select` por tabla, no por columna, sin obligar a enumerar columnas en
+    cada consulta. La razón nueva: hoy el mismo rol lee las dos tablas —la consola es la
+    que verifica la contraseña—, y la separación es lo que permite mover el login a su
+    propio rol el día que haga falta, sin tocar ninguna pantalla.
+
+    La diferencia con `device_credentials` no está en la forma sino en lo que guarda: el
+    secreto de un equipo son 256 bits aleatorios y éste lo eligió una persona. Contra una
+    contraseña sí hay diccionario que probar, y por eso esta tabla tiene dos columnas que
+    la del equipo no necesita.
+    """
+
+    __tablename__ = "operator_credentials"
+
+    operator_id: Mapped[str] = mapped_column(ForeignKey("operators.operator_id"), primary_key=True)
+    secret_hash: Mapped[str] = mapped_column(Text)
+    """`scrypt$n$r$p$<sal en base64>$<digest en base64>`, con los parámetros adentro, por lo
+    mismo que en `device_credentials`: endurecer scrypt no puede sacar de línea a nadie."""
+    failed_attempts: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    """Intentos fallidos seguidos. Se reinicia al entrar bien."""
+    locked_until: Mapped[datetime | None] = mapped_column()
+    """Hasta cuándo no se acepta esta credencial, aunque la contraseña sea la correcta.
+
+    Es la única defensa real contra adivinar: scrypt encarece cada intento, pero no detiene
+    a quien tiene tiempo. Se bloquea la credencial y no la dirección de origen porque la
+    dirección se cambia y el operador no, y se libera sola en vez de quedar en manos de un
+    administrador: a las tres de la mañana no hay administrador, y un bloqueo que no se
+    libera solo es el atacante consiguiendo lo mismo que buscaba."""
+    created_at: Mapped[datetime] = columna_creado_en()
+    rotated_at: Mapped[datetime | None] = mapped_column()
+
+
+class SesionDeOperador(Modelo):
+    """La sesión de la consola: un token opaco verificado contra la base (ADR 027).
+
+    Es la misma pieza que `device_tokens` y por las mismas razones —se guarda el hash, la
+    llave es el hash, SHA-256 alcanza porque el token son 32 bytes aleatorios—, con dos
+    diferencias que salen de que del otro lado hay una persona y no un camión:
+
+    - **Dura un turno y no una hora.** Un equipo sin nadie en la cabina pide otro token solo;
+      una operadora a la que la sesión se le vence a las tres de la mañana tiene que volver
+      a escribir la contraseña mientras mira una cola de casos críticos.
+    - **Se puede cerrar.** `device_tokens` no tiene columna de revocación porque revocar un
+      equipo es revocar el equipo entero; acá cerrar sesión es una cosa que una persona hace
+      en una máquina compartida, y tiene que poder hacerla sin que la revoquen a ella.
+    """
+
+    __tablename__ = "operator_sessions"
+    __table_args__ = (Index("ix_operator_sessions_expiran", "expires_at"),)
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    operator_id: Mapped[str] = mapped_column(ForeignKey("operators.operator_id"), index=True)
+    issued_at: Mapped[datetime] = columna_creado_en()
+    expires_at: Mapped[datetime] = mapped_column()
+    revoked_at: Mapped[datetime | None] = mapped_column()
+    """Cuándo se cerró sesión. Las filas vencidas o cerradas las barre un trabajo de
+    limpieza; mientras no se barran, no sirven para hablar."""
 
 
 class Conductor(Modelo):
@@ -276,6 +433,20 @@ class EventoDesconocido(Modelo):
     """
 
     __tablename__ = "unknown_events"
+    __table_args__ = (
+        Index(
+            "uq_unknown_events_claimed_event_id",
+            "claimed_event_id",
+            unique=True,
+            postgresql_where=text("claimed_event_id is not null"),
+        ),
+    )
+    """Único parcial y no restricción: es lo que hace idempotente el reintento de un lote
+    con eventos de tipo desconocido. El `claimed_event_id` es el UUIDv7 que acuñó el equipo
+    —único globalmente—, así que sirve de llave de idempotencia igual que `event_id` en
+    `events`. Parcial porque es nulo cuando el evento llegó sin identificador, y en ese caso
+    sí se duplica al reintentar: un evento sin identificador ya está mal más allá de ser de
+    un tipo nuevo, y duplicarlo es mejor que perderlo."""
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.device_id"), index=True)
@@ -349,7 +520,10 @@ class Caso(Modelo):
     severity: Mapped[str] = mapped_column(String(10))
     shift_id: Mapped[UUID | None] = mapped_column(ForeignKey("shifts.id"), index=True)
     trip_id: Mapped[UUID | None] = mapped_column(ForeignKey("trips.id"))
-    assigned_to: Mapped[str | None] = mapped_column(String(80))
+    assigned_to: Mapped[str | None] = mapped_column(ForeignKey("operators.operator_id"), index=True)
+    """Quién lo tiene. Llave foránea desde el ADR 034: antes era texto libre, y un caso
+    asignado a alguien que no existe es un caso que nadie está atendiendo mientras la
+    cola dice que sí."""
     acknowledged_at: Mapped[datetime | None] = mapped_column()
     resolved_at: Mapped[datetime | None] = mapped_column()
     sla_due_at: Mapped[datetime | None] = mapped_column()
@@ -392,8 +566,12 @@ class ActividadDeCaso(Modelo):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     case_id: Mapped[UUID] = mapped_column(ForeignKey("cases.id"))
     at: Mapped[datetime] = mapped_column(server_default=func.now())
-    actor: Mapped[str | None] = mapped_column(String(80))
-    """Nulo cuando el actor es el sistema: un vencimiento de SLA no lo hace nadie."""
+    actor: Mapped[str | None] = mapped_column(ForeignKey("operators.operator_id"))
+    """Nulo cuando el actor es el sistema: un vencimiento de SLA no lo hace nadie.
+
+    Llave foránea, y por eso un operador se revoca en vez de borrarse: esta columna es la
+    respuesta a «quién atendió esto», y la respuesta no puede apuntar a una fila que ya no
+    está."""
     action: Mapped[str] = mapped_column(String(24))
     from_state: Mapped[str | None] = mapped_column(String(16))
     to_state: Mapped[str | None] = mapped_column(String(16))

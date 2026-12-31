@@ -22,6 +22,12 @@ swq-simulator = { workspace = true }
 dev = [
     "mypy>=1.14",
     "pytest>=8.3",
+    # El cliente de pruebas de FastAPI es httpx: sin esto, TestClient no importa.
+    "httpx>=0.28",
+    # La prueba de modo avion necesita un socket de verdad: el simulador habla por
+    # urllib y el TestClient no abre puerto. Esta en dev y no en swq-platform porque
+    # con que servidor ASGI se despliega la ingesta todavia no esta decidido.
+    "uvicorn>=0.34",
     "pytest-asyncio>=0.25",
     "ruff>=0.9",
     # Las pruebas leen el pre-commit y el workflow de CI para verificar que las

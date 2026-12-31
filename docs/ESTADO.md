@@ -4,7 +4,7 @@ Se actualiza al final de cada sesión de trabajo. Quien llegue nuevo lee esto pr
 
 ---
 
-## Última actualización: 4 de diciembre de 2026
+## Última actualización: 31 de diciembre de 2026
 
 ### Dónde vamos
 
@@ -15,8 +15,421 @@ externos y necesita dos decisiones que no puedo tomar yo.
 
 Como 0.6 depende de gestiones externas y no de código, **la fase 1 ya empezó**: el arnés de validación del
 ADR 008, por el lado que no necesita ni cámara ni video — las métricas y el reporte. De la fase 1 queda
-abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**,
-por su primer paso: el esquema de datos.
+abierto lo que necesita clips y una segunda persona (pasos 4 y 5), así que **la fase 2 ya arrancó también**:
+el esquema de datos, encima de él la ingesta, encima de los dos un equipo simulado que ya entrega por HTTP
+de verdad, el worker que convierte eventos aceptados en casos y cierra los que nadie atendió, y `ops-api`,
+que es la cola por la que alguien los mira y que pide credencial. Y desde hoy la consola misma, que era lo
+último que le faltaba a la fase 2: cinco rutas en Next.js encima de los endpoints que ya existían. La
+autenticación de operadores estaba puesta en la fase 4 y se adelantó, porque la auditoría del caso la
+necesitaba antes; las transiciones eran la deuda de la fase 3 y se pagaron el mismo día, porque sin actor no
+había cómo escribirlas, y detrás de ellas salieron los agregados, que son el otro punto de esa fase y el que
+dice si las anteriores midieron algo.
+
+De la fase 4 quedan las cuatro cosas que no son la cola: el refresco en vivo por SSE, el mapa dentro del
+detalle del caso, y las vistas de tendencia por conductor y de salud de la flota.
+
+### Hecho el 31 de diciembre
+
+**Y ahora hay pantalla.** Son 924 pruebas de Python en el repositorio —39 nuevas— más 26 del lado de la
+consola, y ninguna migración: lo que había que escribir era la interfaz encima de los endpoints que las dos
+sesiones anteriores dejaron listos ([ADR 037](adr/037-la-consola-no-le-habla-a-ops-api-desde-el-navegador.md)).
+
+`console/` es un paquete del workspace de pnpm con cinco rutas: `/entrar`, `/casos` —la cola, con los filtros
+en la URL y la paginación por la llave opaca del ADR 032—, `/casos/[caso]` —los hechos, la evidencia entera,
+la auditoría y las seis acciones del ADR 035— y `/indicadores`, la tabla de los tres números del ADR 036 por
+flota, conductor o equipo.
+
+La decisión de la que cuelga todo lo demás es que **el navegador no conoce a `ops-api`**. El navegador le
+habla a la consola y la consola le habla a `ops-api`, así que el token opaco del ADR 034 vive en una cookie
+`httpOnly` que ningún script puede leer, y `ops-api` sigue sin necesitar CORS porque nadie de afuera lo llama.
+La guarda no es una convención: `cliente.ts` y `sesion.ts` empiezan con `import "server-only"`, y un
+componente de cliente que los importe no compila. Es el mismo criterio con el que el permiso vive en la
+columna y la transición en una función de Postgres —la regla donde no se puede saltar— aplicado al único lado
+donde saltársela es un import distraído.
+
+Lo demás son tres decisiones de pantalla:
+
+1. **Una cola es una URL.** Los filtros son formularios `method="get"`, así que
+   `/casos?severidad=critical&vencidos=true` se pega en un chat y le abre a otra persona exactamente lo que
+   estabas mirando. Un valor que no esté en el contrato se ignora en vez de reventar: una URL vieja tiene que
+   dar una cola, no un error.
+2. **El color está reservado.** Una hoja de estilos a mano, sin framework, y lo único con color son las tres
+   severidades, `vencido` y `atendido`. En una pantalla que alguien mira ocho horas, cuando todo tiene color
+   no señala nada. Y donde `ops-api` contestó `null` la celda dice `—`, que es la regla del ADR 016 llevada a
+   la pantalla: una cobertura que todavía no existe no se pinta como 0%.
+3. **El tiempo relativo se calcula en el navegador.** «Hace tres minutos» calculado en el servidor es falso a
+   los cuatro; el servidor manda ISO y `Momento.tsx` lo repinta cada quince segundos.
+
+**Dos cosas salieron de escribir esto y arreglaron código de ayer.** La primera: la ventana de los indicadores
+iba a ser un par de `datetime-local`, y ese input entrega un instante **sin zona horaria**. Comparado contra
+el `now` con zona del servidor eso no da una ventana rara: da un 500. Ahora `ops-api` contesta 422
+`ventana-invalida` —«tiene que traer la zona horaria»— y la consola manda ISO con `Z` calculado del lado del
+servidor, entre presets de 1, 7, 30 y 90 días.
+
+La segunda es la que justifica `platform/tests/test_tipos_de_la_consola.py`, que lee `console/src/ops/tipos.ts`
+y compara campo por campo, y nulo por nulo, contra los modelos de Pydantic de `ops-api`. La primera vez que
+corrió encontró que la consola había inventado dos severidades —`high` y `medium`, que no existen ni en el
+contrato ni en la base— y que por lo tanto la mitad de la cola se habría pintado con una clase de CSS
+inexistente. La prueba está en Python a propósito: esa suite se corre siempre, y una guarda que viviera sólo
+dentro de `console/` se ejecutaría cuando alguien se acuerde de entrar a esa carpeta.
+
+### Hecho el 27 de diciembre
+
+**Y ya se puede preguntar si esto sirve.** Son 885 pruebas en el repositorio; 22 nuevas, todas de los
+indicadores, y ninguna migración: los tres números que el `PLAN.md` pide para cerrar la fase 3 ya estaban en
+la base y lo que faltaba era decidir **sobre qué población se dividen**
+([ADR 036](adr/036-los-indicadores-se-calculan-sobre-el-turno.md)).
+
+`GET /v1/indicadores` devuelve incidentes por 1.000 km monitoreados, tiempo de respuesta y tasa de
+confirmación, cortados por flota, por conductor o por equipo. La decisión que lo ordena todo es que **la
+unidad es el turno**: la ventana elige turnos por `started_at` y un turno cuenta entero del lado en que
+empezó. El caso que obliga a decidirlo es el turno nocturno —el que arranca a las 23:00 reparte sus eventos
+entre dos días y sus viajes también, cada tabla por una columna distinta—, y contar eventos por `occurred_at`
+contra kilómetros por viaje parte el numerador sin partir el denominador: la razón de los dos deja de
+significar algo. De paso, el camino correcto es el que tiene índice, porque `events` no tiene ninguno por
+`occurred_at`.
+
+Las otras tres decisiones son de honestidad y no de cálculo:
+
+1. **`per_1000km` vale `null`, no cero, cuando no hubo kilómetros monitoreados**, y nunca sale sin su
+   `coverage` ([ADR 016](adr/016-incidentes-por-mil-kilometros-monitoreados.md)). Un cero se lee como «no
+   pasó nada» cuando lo que pasó es que nadie estaba mirando. La regla está en una función y no repetida en
+   cada indicador.
+2. **El tiempo de respuesta va en percentiles**, `p50_s` y `p90_s`, y sólo sobre los casos que tuvieron
+   acuse. Un promedio con un caso de catorce horas adentro dice setenta y seis minutos, que no le pasó a
+   nadie. Los que nadie acusó no son un cero rapidísimo: se cuentan aparte, en `unattended`.
+3. **La tasa de confirmación se calcula sólo entre veredictos**, `confirmed_true` contra `false_alarm`. Un
+   caso vencido o uno donde el conductor no contestó no son opiniones sobre el detector. Los cinco códigos
+   que no son veredicto salen contados aparte, porque explican el tamaño de la muestra: una tasa del 100%
+   sobre dos casos de cuarenta no es una tasa.
+
+Dos cosas que no estaban a la vista. **`sum()` sobre un `bigint` vuelve de Postgres como `numeric`**, así que
+`Decimal * float` es un `TypeError` y el primer indicador habría reventado en producción con la primera
+petición; las pruebas lo encontraron porque corren contra Postgres de verdad y no contra un doble. Y **los
+kilómetros sólo pueden contar viajes cerrados**: `monitored_distance_km` llega con el `trip_end`, y contar el
+viaje en curso como uno de cero kilómetros bajaría la cobertura de toda la flota a mitad de turno, cada vez
+que alguien mira la pantalla.
+
+**El caso ya se mueve, y no por un `update`.** Esto fue antes, el mismo día: 38 pruebas nuevas, 32 de ellas
+de las seis transiciones.
+
+Éste era el criterio de salida de la fase 3 escrito en el `PLAN.md`: «un caso no se puede cerrar sin motivo,
+ni quedar asignado a dos personas». La forma obvia de cumplirlo era una máquina de estados en Python, y al
+escribirla quedó claro que no cumple nada: la consola tenía `update` sobre nueve columnas de `cases` e
+`insert` sobre `case_activities`, así que cualquier `update cases set state = 'closed'` se saltaba la máquina
+entera y nada obligaba a que la fila de auditoría se escribiera. Lo que se hizo en cambio: **las seis
+transiciones son seis funciones de la base, y la consola ya no puede escribir el caso, sólo moverlo**
+([ADR 035](adr/035-el-caso-cambia-de-estado-por-una-funcion-no-por-un-update.md), que es el ADR 031 llevado
+de una función a seis).
+
+Las dos reglas salieron del grafo y no de una validación. **No se puede cerrar sin motivo** porque a `closed`
+sólo se llega desde `resolved` y a `resolved` no se llega sin `resolution_code`: no hay un `if` que lo
+compruebe. **Ni asignado a dos personas** porque asignar hace `select ... for update` y compara contra el
+dueño que vio la pantalla; hay una prueba que abre las dos transacciones a la vez y comprueba que la segunda
+se queda esperando, lee lo que escribió la primera y devuelve 409.
+
+Tres cosas que no estaban a la vista:
+
+1. **Revocar un permiso de tabla revoca también los de columna.** La migración le quita a la consola el
+   `update` sobre `cases`, y el `downgrade` no puede devolverlo con un `grant update on cases`: eso le daría
+   las dieciocho columnas en vez de las nueve que tenía. La migración carga la lista exacta.
+2. **La política de permisos necesitaba vocabulario para restar.** Cada migración lleva una copia congelada
+   de lo que concedió y una prueba compara la unión contra `db/permisos.py`; unión no es sólo suma, así que
+   ahora también lleva copia de lo que revocó, y la prueba las aplica en orden de revisión.
+3. **`case_activities` es append-only por trigger**, así que el `downgrade` que estrecha la restricción de
+   acciones tiene que apagar el trigger para borrar las filas `released`. Es el único lugar del repositorio
+   donde se borra auditoría, y está escrito así en la migración.
+
+Y una que se encontró de paso: los permisos sobre secuencias estaban declarados y nunca probados, y la
+declaración estaba mal para la ingesta y para la consola. Ahora hay una prueba que los compara contra
+`pg_sequences` fila por fila.
+
+**La consola ya tiene puerta.** Son 823 pruebas en el repositorio; 34 nuevas, 31 de ellas de la identidad del
+operador.
+
+El plan decía «autenticación delegada al Postgres administrado», y al ir a hacerlo resultó que no se podía:
+el [ADR 004](adr/004-postgres-administrado-como-unica-base.md) eligió Postgres administrado **sin** elegir
+proveedor —Neon, Supabase Cloud o RDS—, así que delegarle la identidad es elegir uno, y meterlo en el camino
+crítico de cada petición de la consola. Lo que se hizo en cambio cabe en una frase: **el operador es una fila
+de la base, y su sesión un token opaco**
+([ADR 034](adr/034-el-operador-es-una-fila-y-la-sesion-un-token-opaco.md)).
+
+La pregunta parecía ser «cómo se verifica una contraseña», que es un problema resuelto y aburrido. La que
+importaba era otra: **de dónde sale el actor de la auditoría.** `case_activities.actor` era una cadena libre,
+y una cadena libre quiere decir que el día que alguien la escriba mal —o que un operador se vaya y su usuario
+se reutilice— la auditoría contesta mal con cara de contestar bien. La respuesta fue la clave foránea:
+`cases.assigned_to` y `case_activities.actor` apuntan a `operators`, y eso convierte el criterio de salida de
+la fase 3 —«un caso no se puede cerrar sin motivo, ni quedar asignado a dos personas»— en una restricción de
+Postgres y no en un `if`. Decidida esa, la contraseña vuelve a ser lo que siempre fue: un detalle.
+
+Lo que costó decidir, en orden:
+
+**El bloqueo por fallos, que se hace mal de tres maneras.** Bloquear la dirección no sirve —un atacante cambia
+de IP, un operador no cambia de usuario—, así que se bloquea la credencial. Dejar que lo suelte un
+administrador convierte un intento de fuerza bruta en un ticket y en un operador sin consola a las tres de la
+mañana, así que son quince minutos y se suelta solo. Y seguir contando intentos mientras está puesto deja que
+el atacante lo mantenga bloqueado para siempre, así que no se cuentan. El contador se escribe en su propia
+transacción, y es el único lugar del servicio que rompe «una transacción por petición»: la de la petición se
+deshace con el 401 y se llevaría el conteo con ella. Se encontró porque la prueba decía `assert 0 == 10`.
+
+**El alta no es un endpoint.** `dar_de_alta()` es una función que corre con el rol administrador, y la consola
+no tiene `insert` sobre `operators`; hay una prueba que se lo intenta conectada como `swq_console` de verdad y
+espera el `permission denied`. Un servicio que puede crear operadores es un servicio que, tomado, puede crearse
+uno y volverse legítimo.
+
+**La dependencia va sobre el router y no sobre cada ruta**, y hay una prueba que recorre `app.routes` y falla
+si aparece una ruta sin ella. El olvido que importa no es el de hoy: es el de la ruta que alguien agregue en
+marzo.
+
+**La migración 0006 toca datos, y el orden importa.** `case_activities` es append-only por trigger, así que un
+actor huérfano no se puede arreglar con un `update`: se da de alta como operador **revocado**, que es la única
+manera de que la clave foránea cierre sin reescribir auditoría. Los casos asignados a alguien que no existe sí
+se desasignan, pero sólo después de escribir una fila `note_added` que deja dicho a quién estaban asignados.
+Perder el dato en silencio era lo barato.
+
+Y se quitó la guarda del [ADR 033](adr/033-la-consola-sin-autenticacion-no-arranca-en-produccion.md):
+`crear()` ya arranca en producción, porque ya hay puerta. Es la primera decisión de este registro que se
+retira por haberse cumplido y no por haber cambiado de opinión.
+
+**Lo que sigue sin haber es autorización.** Quien tiene sesión puede todo lo que puede la consola. No hay
+roles porque todavía no hay dos cosas que haya que hacer distinto, y una columna `role` que nadie lee no
+autoriza nada. Tampoco hay segundo factor ni recuperación por correo: la clave la entrega quien da de alta, y
+si se pierde se rota.
+
+### Hecho el 25 de diciembre
+
+**Ya hay por dónde mirar los casos.** Son 789 pruebas en el repositorio; 38 nuevas, 34 de ellas de la cola.
+
+`ops-api` existe y sirve dos endpoints de lectura: `GET /v1/casos`, que es la pantalla principal de la
+consola, y `GET /v1/casos/{caso}`, que trae el caso con la evidencia que lo compone —cada evento con su
+payload entero— y su auditoría. El plan describía la cola en seis palabras, «ordenada por severidad y SLA», y
+esas seis palabras escondían dos preguntas ([ADR 032](adr/032-la-cola-ordena-por-severidad-y-pagina-por-llave.md)).
+
+La primera es **cuál de los dos manda.** A las 10:04 la cola puede tener un `info` que venció a las 08:00 y un
+`critical` que vence a las 10:08, y no hay orden que ponga a los dos primero. La respuesta no sale de la
+técnica sino de qué mide cada cosa: el plazo mide una promesa nuestra, y la severidad mide lo que le puede
+estar pasando a alguien a 90 km/h. Manda la severidad; el vencimiento desempata dentro de ella, y `overdue`
+viaja como bandera y como filtro pero no como criterio de orden. Un detalle que parecía de implementación y no
+lo era: `severity` es texto, así que el orden alfabético dice `critical < info < warning`, casi exactamente el
+inverso del que importa — el rango lo arma un `case` construido desde `ORDEN_DE_SEVERIDAD`, que por eso se mudó
+de `worker/reglas.py` a `db/enums.py` y ahora lo comparten el worker y la cola.
+
+La segunda es **cómo se recorre una lista que se mueve mientras alguien la trabaja.** El `limit/offset` de
+siempre supone que no se mueve, y acá se mueve por diseño: mientras el operador lee la página 1, el worker
+abre dos críticos, todo baja dos lugares y la página 2 repite dos casos y nunca muestra los dos que quedaron
+en los lugares 51 y 52. Peor que la repetición es el salto: un caso que nadie vio porque entró uno más grave.
+La paginación va por llave —el valor exacto de `(severidad, vencimiento, id)`, que es exactamente el orden— y
+el cursor se compara como una fila. De ahí sale la única sutileza del SQL: el vencimiento se normaliza con
+`coalesce(sla_due_at, 'infinity')` porque una fila con un nulo adentro no se compara, devuelve `null`, y la
+paginación se detendría en el primer caso sin plazo. Tampoco hay total: un `count(*)` sobre la cola filtrada
+es un segundo recorrido completo para un número que envejece antes de llegar a la pantalla, y a quien trabaja
+una cola le hace falta qué sigue, no cuántos faltan.
+
+**Y lo que apareció al mirar la pantalla terminada: no pedía contraseña.** La autenticación de usuarios es de
+la fase 4, delegada al Postgres administrado, y eso está bien como orden de trabajo. Lo que no está bien es un
+servicio completo y sin puerta, porque **un servicio que arranca y funciona es un servicio que alguien
+despliega**, y lo que quedaría expuesto es la cola de la flota entera con nombres de conductores, placas y la
+evidencia de cada detección. Así que `crear()` se niega a armar la aplicación cuando el entorno es producción
+([ADR 033](adr/033-la-consola-sin-autenticacion-no-arranca-en-produccion.md)). No protege contra un atacante
+—quien quiera puede poner `SWQ_ENTORNO=desarrollo`— sino contra la omisión, que es la amenaza de verdad: pasa
+de «funcionó por accidente» a «alguien le mintió al entorno a propósito». Es la primera decisión de este
+registro que se hace cumplir haciendo que el proceso no levante, y se quita en una línea el día que exista
+`shared/auth.py`.
+
+**Lo que deliberadamente no está:** las transiciones del caso. Tomar, reconocer y cerrar con motivo escriben
+cada una una fila en `case_activities` con un actor, y hoy no hay de dónde sacar el actor. Una auditoría con
+actores inventados es peor que no tener auditoría, porque parece que contesta la pregunta. Hay una prueba que
+se conecta como `swq_console` de verdad y pide la cola, para que los grants que la consulta necesita estén
+ejercitados y no supuestos.
+
+**El worker también cierra lo que nadie atendió.** Son 751 pruebas en el repositorio; 27 nuevas, 21 de ellas
+del barrido.
+
+Esto empezó como «escribir los dos manejadores que faltan» y terminó en que no había nada que escribir
+([ADR 031](adr/031-el-barrido-del-reloj-no-pasa-por-el-outbox.md)). `case_sla_due` y `device_silent` estaban
+en el vocabulario del outbox desde la primera migración y nadie los había escrito nunca, y la razón resultó
+ser estructural: **una fila del outbox la escribe alguien en la misma transacción que hizo el efecto**, y a
+esos dos los dispara el paso del tiempo. A las 10:05 nadie abre una conexión y sin embargo el caso crítico de
+las 10:00 lleva cinco minutos vencido; el hecho no tiene autor. Los dos temas salieron de la restricción, y lo
+que hacía falta ahí era un barrido.
+
+El barrido corre en el mismo proceso, con su propio intervalo, y hace lo único que una consulta no puede
+hacer: **cambiar de estado exactamente una vez.** Que la cola de la consola muestre lo vencido es un `where`;
+que el caso abandonado se cierre como `auto_closed` / `expired`, quede contado como falla operativa y aparezca
+fechado en la auditoría, no. El umbral es de doce horas después del plazo y no de una: un caso vencido hace
+diez minutos no está abandonado, está tarde, y lo que se cierra es aquello por lo que ya nadie va a llamar
+—marcarle a un conductor por un cabeceo de anteayer no es atender nada, y dejarlo en la cola es cómo el
+despachador deja de leerla—.
+
+De ahí salió la tercera forma del permiso, que es la parte que no se veía venir. El worker no puede resolver
+casos (ADR 024), así que no tiene `update` sobre `state`, `resolved_at` ni `resolution_code`; concederle esas
+tres columnas le daría la capacidad de resolver cualquier caso con cualquier código. **Postgres no sabe
+restringir valores con un `grant`, pero sí sabe adjuntar el privilegio a una función**, así que el cierre pasa
+por `swq_cerrar_caso_por_vencimiento`, una función `security definer` cuyo cuerpo **es** la restricción: cierra
+con un solo estado y un solo código, y sólo si nadie tocó el caso. `db/permisos.py` tiene ahora un `FUNCIONES`
+junto a las tablas y las columnas, con su prueba de totalidad: `update cases set resolved_at = now()` sigue
+respondiendo `permission denied`, y la misma escritura pasa por la función.
+
+**Lo que deliberadamente no hace:** el equipo callado no produce nada. Cerrarle el turno por silencio pelearía
+contra el outbox offline del ADR 020 —en la prueba de modo avión, dos horas sin señal se ven exactamente igual
+que un equipo muerto—, y estamparle un `ended_at` a un turno vivo dejaría los eventos siguientes colgando de un
+turno cerrado. El cierre por silencio es una **conjetura**, y antes de escribirlo hace falta una regla para
+cuándo el equipo reaparece. «Qué equipos llevan callados demasiado tiempo» ya se responde con un `where` sobre
+`device_health`, que la ingesta mantiene al día desde los latidos; eso le toca a la consola.
+
+### Hecho el 9 de diciembre
+
+**El worker lee el outbox y abre casos.** Ya hay un camino completo: el equipo detecta, la ingesta acepta y
+escribe un aviso, y el worker lo recoge y lo convierte en un caso que alguien va a tener que atender. Son
+724 pruebas en el repositorio; 36 nuevas del worker y 12 de permisos.
+
+La primera decisión fue no traer Redis ([ADR 029](adr/029-el-worker-lee-el-outbox-de-la-base-no-una-cola-aparte.md)),
+contra lo que decía `ARQUITECTURA.md` §4.3. El `outbox` ya **es** una cola transaccional: la fila y el evento
+que la causó entran en el mismo `commit`. Una cola aparte no agregaría esa garantía —la reintroduciría un
+nivel más arriba, con el mismo hueco entre «el evento está guardado» y «el aviso se encoló», y con dos
+fuentes de verdad en vez de una—. `for update skip locked` da la concurrencia sin coordinación, que es lo
+único que se iba a buscar afuera.
+
+La segunda fue la regla de agrupación, que `ARQUITECTURA.md` §6 dejaba enunciada a medias
+([ADR 030](adr/030-un-caso-por-turno-y-ventana-y-la-cantidad-sube-un-escalon.md)). Un caso por turno y
+ventana, y tres detalles que sólo se ven escribiéndolo:
+
+- **La ventana se mide desde el último evento del caso, no desde su apertura.** Una racha continua es un
+  episodio, no seis; medir desde `opened_at` lo partiría en pedazos cada diez minutos. Y como eso solo haría
+  que un caso viva para siempre mientras el conductor siga cabeceando, hay un `tope`: pasada esa edad, el
+  siguiente evento abre uno nuevo.
+- **La cantidad sube un escalón, nunca dos.** Tres advertencias en la ventana son peor que una, pero no son
+  una detección crítica: si tres `warning` pudieran saltar a crítico igual que un `critical` de verdad, el
+  despachador dejaría de creerle a la palabra.
+- **El plazo sale de `opened_at` y no de ahora.** Un caso que escala a los ocho minutos nace vencido, porque
+  el crítico tenía cinco. Recalcularlo desde ahora reiniciaría el reloj justo cuando la situación empeora,
+  que es al revés: eso es información, no un bug.
+
+Tres decisiones de implementación que valen una línea:
+
+- **El manejador corre en un `savepoint` dentro de la transacción de la fila.** Si falla, su trabajo se
+  deshace pero el `attempts++` queda: hace falta saber cuántas veces se intentó algo que no sale. Es el mismo
+  patrón que la ingesta usa por fila dentro del lote.
+- **La pasada lleva un cursor `id > :desde`.** Sin él, la fila que falla es la que se vuelve a reclamar en el
+  ciclo siguiente, y el lazo gira sobre ella mientras las de atrás esperan. El cursor sólo vive dentro de la
+  pasada: la próxima arranca de cero y la reintenta.
+- **Un tema sin manejador es un fallo, no un éxito.** `device_silent` y `case_sla_due` todavía no tienen
+  quién los atienda. Publicarlos sería decir que se procesaron; quedan pendientes, con su `attempts`
+  subiendo, y por lo tanto a la vista. *(El 25 de diciembre esos dos temas salieron del vocabulario: ver
+  arriba y el ADR 031. La regla sigue en pie para cualquier tema nuevo.)*
+
+El worker también resuelve `shifts.driver_ref` → `driver_id`, el cabo que la ingesta dejó suelto, y tiene su
+propio rol `swq_worker`: puede abrir y agravar casos, pero no cerrarlos ni asignarlos, y no ve la telemetría.
+Doce pruebas se conectan con ese rol y hacen lo que no debería poder hacer, porque un grant que nadie
+ejercita es una suposición. Una de ellas existe por un detalle que no se ve leyendo la política:
+`case_activities.id` es un `bigserial`, así que anotar la auditoría necesita `usage` sobre su secuencia
+además de `insert` sobre la tabla.
+
+### Hecho el 9 de diciembre (el cliente HTTP)
+
+**El equipo simulado ya entrega por HTTP.** `simulator/swq_simulator/entrega.py` es el `Transporte` de
+verdad: pide su token de una hora, manda el lote a `POST /v1/eventos` y traduce el recibo. Son 672 pruebas
+en el repositorio; 19 nuevas del cliente y 2 de extremo a extremo.
+
+Lo que obligó a cambiar el protocolo del lado del equipo fue el ADR 028. El `Transporte` devolvía los ids
+aceptados, y con eso **el equipo no puede distinguir «todavía no entró» de «no va a entrar nunca»**: un
+evento rechazado de forma definitiva volvía a la cola para siempre, ocupando el lugar de los que sí iban a
+entrar, que es justo la pérdida de datos que el ADR 028 existe para evitar. Así que ahora devuelve un
+`Recibo` y el lazo tiene **tres finales**: lo confirmado se borra, lo que el servidor **no menciona** vuelve
+a la cola, y lo rechazado se borra contándolo aparte de los descartes por cola llena —sumarlos escondería
+cuál de los dos está pasando—. El cuarto final es el `403`: el equipo revocado deja de hablar y no vuelve.
+
+Dos decisiones de implementación que valen una línea:
+
+- **`urllib` y no `httpx`.** `swq-simulator` sigue sin dependencias de ejecución, porque lo que corre acá es
+  lo que un Android con poco disco puede correr. El efecto secundario conviene: la prueba de extremo a
+  extremo necesita un socket de verdad, así que prueba la serialización, las cabeceras y los códigos como
+  van a viajar, en vez de un atajo en memoria.
+- **El `413` se reencola, no se descarta.** Un lote más largo que el tope del servidor no va a entrar nunca
+  con ese tamaño, así que descartarlo parece pragmático — y sería perder datos por una discrepancia de
+  configuración entre el firmware y el servidor, que es la pérdida que nadie nota hasta que hace falta el
+  video. Se reintenta con espera y el hueco en `seq` hace visible el problema: alguien tiene que bajar
+  `tamano_lote`, y no es el equipo.
+
+**Y la prueba de modo avión**, que es la que ninguna de las otras podía hacer: dos horas de turno con la
+señal caída, con la cola más chica que lo que el turno produce, y después el drenaje. Corre el simulador
+contra la ingesta real por un socket —`Equipo → urllib → uvicorn → FastAPI → SQLAlchemy → Postgres`, sin un
+doble en el medio— y verifica en la base lo que el ADR 020 promete: que **ninguna detección se perdió**, que
+lo que se perdió fueron latidos, que el hueco en `seq` está explicado por un `device_fault` con
+`fault=storage_full`, y que la ingesta anunció cada evento una sola vez. Vive en `platform/tests/` porque
+necesita Postgres, e importa `swq_simulator`; el simulador no importa `swq_platform` ni sabe que existe
+(ADR 021). CI ya la corre: el trabajo de Python corre `uv run pytest` en la raíz.
+
+**La ingesta recibe.** `platform/swq_platform/ingest_api/` tiene los dos endpoints que un aparato en una
+cabina ajena puede tocar —`POST /v1/token` y `POST /v1/eventos`— montados sobre el andamiaje común de
+`shared/`. Son 32 pruebas nuevas en `platform/tests/test_ingesta.py`, contra Postgres de verdad y por HTTP
+de verdad.
+
+Primero el andamiaje, que es lo que `ingest-api` y `ops-api` tienen que hacer igual: la fábrica de la
+aplicación, la configuración perezosa, el identificador de petición, el registro en JSON, la forma de un
+error, el tope del cuerpo y una transacción por petición. No sabe qué es un evento ni qué es un caso, y esa
+ignorancia es lo que permite que los dos servicios lo compartan. De ahí salieron dos ADR, y los dos
+documentan una trampa que **no produce ningún error**: el 025, que un `async def` con una consulta
+bloqueante adentro funciona en pruebas y detiene el proceso entero bajo carga sin que ninguna consulta se
+vea lenta; y el 026, que un mensaje de error en texto libre convierte cada corrección de redacción en un
+cambio de comportamiento del firmware instalado, porque del otro lado hay un Android que decide comparando
+cadenas.
+
+Después la ingesta, y las dos decisiones que la definen:
+
+- **El token es opaco y se verifica contra la base, no un JWT** (ADR 027). Lo que se compra con la consulta
+  por petición es que revocar un equipo robado valga desde la petición siguiente, en vez de desde que venza
+  su token — y cerrar esa ventana con un JWT exige la misma consulta que el JWT existía para evitar. La
+  credencial de larga vida va con `scrypt` y los parámetros guardados dentro del hash; el token va con
+  `sha256`, porque son 32 bytes aleatorios y no hay diccionario que probar contra ellos. El rechazo viene en
+  tres formas porque el equipo hace tres cosas distintas: `credencial-invalida` y `token-vencido` mandan a
+  pedir un token nuevo, y `equipo-revocado` manda a **dejar de hablar**. Un equipo que no existe recibe
+  exactamente la misma respuesta que uno con el secreto malo, y se verifica siempre contra un hash de
+  relleno antes de mirar el resultado: distinguirlos diría qué equipos existen.
+- **El lote se acepta por evento, y un rechazo definitivo se dice explícito** (ADR 028). Esto salió de un
+  borde del ADR 020 que no se ve hasta escribir el endpoint: su regla —lo que no se confirma vuelve a la
+  cola— supone que todo lo no confirmado algún día entra, y un evento que un bug de firmware dejó inválido
+  no entra nunca. Sin un rechazo explícito, un campo mal llena el outbox del aparato y empieza a descartar
+  eventos buenos, así que un bug de un campo se convierte en pérdida de datos. Y un duplicado va en
+  `accepted`, no en `rejected`: si no, el único lote que importa —el que se reintenta después de un corte—
+  sería el que falla.
+
+Tres cosas que costaron encontrar y quedan escritas donde se van a volver a necesitar:
+
+- **Declarar el cuerpo como `bytes` en la firma no alcanza.** Con `Content-Type: application/json` FastAPI
+  parsea primero y valida después, así que lo que llega a la firma es una lista y la validación contra
+  `bytes` falla con un 422 antes de entrar al endpoint. El texto original de cada evento hace falta
+  —`unknown_events.raw_json` guarda lo que llegó byte por byte— así que el cuerpo se lee de la petición con
+  una dependencia `async`, y la mezcla es correcta: leer el cuerpo es E/S no bloqueante y va en el bucle de
+  eventos, las consultas son bloqueantes y van en el pool de hilos (ADR 025).
+- **`on conflict (event_id)` no atrapa una violación de `(device_id, seq)` con un `event_id` distinto.** Esa
+  no es el conflicto declarado y aborta la sentencia entera, así que el lote completo va en un `savepoint`
+  y, si cae, se rehace fila por fila con el suyo: sólo cae la mala. Firmware que reusó una secuencia no
+  arrastra al lote.
+- **`events.shift_id` es una llave foránea y el `shift_start` no siempre viene en el mismo lote.** Cuando
+  falta, se crea un turno mínimo, y queda sin `driver_ref` a propósito: la ingesta no tiene `update` sobre
+  esa columna (ADR 024), el dato está en el payload del evento que sí se guardó, y reconciliarlo es trabajo
+  del worker, que es quien puede escribir ahí.
+
+Y una prueba que vale la pena nombrar porque cubre el único hueco que las otras 31 dejaban: todas corren
+como superusuario, así que no dicen nada sobre lo que de verdad separa a este servicio de los demás —sus
+permisos en Postgres. `test_los_permisos_de_la_ingesta_alcanzan_para_el_camino_completo` levanta la
+aplicación con el rol `swq_ingesta` y le manda un lote que toca ocho tablas. Basta que a una le falte un
+`insert` o una columna en el `update` para que el lote entero se caiga en producción y en ninguna prueba.
+
+### Hecho el 5 y el 8 de diciembre
+
+- **El protocolo de grabación propia** (`docs/GRABACION.md`): qué cumple cada uno de los seis clips, el
+  comando de `ffmpeg` que da frame rate constante, el guion y dónde van los archivos. De paso, una
+  corrección en el contrato: la escala KSS tiene **nueve** puntos, no diez, y el enum de los tres lenguajes
+  se arregló con ella.
+- **La hoja de campo, y cómo imprimirla** (`docs/GRABACION_PASO_A_PASO.md` y `scripts/hacer_pdf.py`). La
+  planilla de KSS del ADR 022 se llena en el carro, cada diez minutos, mientras se graba: en el celular no
+  se llena, así que se imprime. El script es stdlib pura y escribe el PDF sin dependencias.
+
+**El video no entra al repositorio.** Es la cara de quien graba, que es dato biométrico bajo la Ley 1581:
+se queda en el disco de quien grabó, no se le hace `git add` y no se sube a ningún servicio. En `.gitignore`
+desde el principio, y conviene que siga siendo una decisión consciente y no un olvido.
 
 ### Hecho el 4 de diciembre
 
@@ -399,7 +812,7 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 | 0.1 Repositorio y estructura | **Hecho** |
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
 | 0.3 **Contrato de eventos v1** | **Hecho y verificado.** Los tres lenguajes compilan contra el mismo contrato y leen el mismo corpus |
-| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Diecinueve ya, y una prueba que sostiene la regla |
+| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Treinta y siete ya, y una prueba que sostiene la regla |
 | 0.5 Hardware investigado, sin comprar | **Hecho.** `HARDWARE.md` y el ADR 017 |
 | 0.6 Gestiones externas (datasets, flota) | **Mi parte, hecha.** Las tres verificaciones están cerradas; lo que queda necesita decisiones tuyas |
 
@@ -439,11 +852,18 @@ arrancó** por donde no depende de nadie:
 
 | Paso de la fase 2 | Estado |
 |---|---|
-| Esquema de datos con migraciones | **Hecho.** Catorce tablas, dos migraciones, 54 pruebas contra Postgres; ADR 023 y 024 |
-| API de ingesta sobre el andamiaje de `shared/` | Lo siguiente. Fábrica de la aplicación, identificador de petición, manejadores de error, configuración perezosa |
-| Identidad del equipo: credencial propia y token corto | Es la puerta que los permisos de la base **no** cierran (ADR 024): un servicio comprometido todavía puede escribir como si fuera un equipo |
-| Ingesta idempotente con detección de huecos de `seq` | La llave de idempotencia ya existe en el esquema; falta el camino que la usa |
-| Cliente de envío del simulador, y la prueba de modo avión en CI | El simulador ya produce los eventos; falta que los entregue por HTTP |
+| Esquema de datos con migraciones | **Hecho.** Diecinueve tablas, siete migraciones, 66 pruebas contra Postgres; ADR 023 y 024 |
+| API de ingesta sobre el andamiaje de `shared/` | **Hecho.** `shared/` con la fábrica, el identificador de petición, el registro, la forma del error y el tope del cuerpo; ADR 025 y 026 |
+| Identidad del equipo: credencial propia y token corto | **Hecho.** `scrypt` sobre el secreto, token opaco de una hora verificado contra la base, y revocación que vale desde la petición siguiente (ADR 027) |
+| Ingesta idempotente con detección de huecos de `seq` | **Hecho.** Idempotente por `event_id`, el lote se acepta por evento (ADR 028), los huecos van al outbox por rangos y los tipos desconocidos se guardan textuales |
+| Cliente de envío del simulador, y la prueba de modo avión en CI | **Hecho.** `entrega.py` con `urllib`, cero dependencias de ejecución; y `platform/tests/test_modo_avion.py`, dos horas de turno sin señal contra la ingesta real por un socket |
+| Worker: de evento aceptado a caso | **Hecho.** Lee el outbox con `skip locked`, una fila por transacción (ADR 029); agrupa por turno y ventana con la cantidad subiendo un escalón (ADR 030); rol `swq_worker` propio |
+| Worker: el barrido del reloj | **Hecho.** Cierra como `auto_closed` / `expired` los casos vencidos que nadie atendió en doce horas, por fuera del outbox y con el permiso sobre una función y no sobre las columnas (ADR 031) |
+| API de la consola: la cola de casos | **Hecho.** `GET /v1/casos` y `GET /v1/casos/{caso}`, ordenadas por severidad y después por plazo, paginadas por llave y no por desplazamiento (ADR 032) |
+| API de la consola: la puerta | **Hecho.** El operador es una fila, la sesión un token opaco de doce horas, diez fallos bloquean la credencial quince minutos, y `cases.assigned_to` y `case_activities.actor` son claves foráneas a `operators` (ADR 034). Sin autorización todavía |
+| API de la consola: las transiciones del caso | **Hecho.** Seis funciones `security definer` —asignar, soltar, acusar, resolver, cerrar, anotar— y la consola sin `update` sobre `cases`; un caso no se cierra sin motivo ni queda asignado a dos personas (ADR 035) |
+| Agregados: por 1.000 km monitoreados, respuesta y confirmación | **Hecho.** `GET /v1/indicadores`, una sola consulta sobre el turno como unidad, sin migración y con los `null` como parte del contrato (ADR 036) |
+| La consola | **Hecha la primera vuelta.** Next.js, cinco rutas: la puerta, la cola con filtros en la URL, el detalle con la evidencia y las seis acciones, y los indicadores. El navegador no conoce a `ops-api` y el token vive en una cookie `httpOnly` (ADR 037). Falta el refresco en vivo, el mapa y las dos vistas de tendencia |
 
 ### Cómo se trabaja en este repositorio
 
@@ -453,7 +873,13 @@ uvx pre-commit install-hooks  # una vez: compila gitleaks (necesita Go)
 uv sync --all-packages        # entorno de Python
 uv run pytest                 # pruebas
 uv run ruff check . && uv run mypy
+pnpm install                  # workspace de TypeScript: contracts/ts y console
+pnpm --filter @swq/console test && pnpm --filter @swq/console typecheck
 ```
+
+La consola necesita a `ops-api` en `http://127.0.0.1:8001` —`SWQ_OPS_API` lo cambia—, y ese puerto no es el
+de por omisión a propósito: la ingesta ya ocupa el 8000, así que levantar los dos servicios sin decir nada
+deja al segundo sin arrancar.
 
 Sin `install-hooks`, la prueba de la guarda de secretos se salta en local, avisando. En CI no se salta
 nunca: ahí falla.
@@ -538,8 +964,10 @@ directo a `main`.
 - [ ] Pedir cotización a un vendedor comercial de datasets DMS, para tener el precio de la vía limpia.
 - [ ] Conseguir una flota o un vehículo con conductor para grabar (se necesita en la fase 6).
 - [ ] **Grabar los seis clips de webcam.** El protocolo está escrito desde el 5 de diciembre en
-      `docs/GRABACION.md`: qué cumple cada clip, el comando de `ffmpeg` que da frame rate constante, el
-      guion de los seis y dónde van los archivos. Son unos veinte minutos de grabación y desbloquean el
+      `docs/GRABACION.md` —qué cumple cada clip, el comando de `ffmpeg` que da frame rate constante, el
+      guion de los seis y dónde van los archivos— y el paso a paso para hacerlo sin leer nada más está en
+      `docs/GRABACION_PASO_A_PASO.md`, que `python scripts/hacer_pdf.py` convierte en el PDF de la hoja de
+      campo para llevar impresa. Son unos veinte minutos de grabación y desbloquean el
       paso 4 de la fase 1. Sirven para la geometría y para CI, **no** para afirmar una tasa de somnolencia.
 - [ ] **Decidir quién es el segundo etiquetador.** El criterio ya está escrito (`docs/ETIQUETADO.md`) y la
       cuenta del acuerdo lleva semanas hecha; lo que falta es una segunda persona que marque los mismos
