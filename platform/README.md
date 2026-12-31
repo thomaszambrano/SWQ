@@ -162,6 +162,7 @@ secretos de la flota, porque `device_credentials` no aparece en sus permisos ni 
 | `POST /v1/casos/{caso}/resolucion` | Resolver con `resolution_code` y, si hace falta, `cause`. |
 | `POST /v1/casos/{caso}/cierre` | Cerrar uno resuelto. No recibe motivo: ya está puesto desde que se resolvió. |
 | `POST /v1/casos/{caso}/notas` | Anotar el caso sin moverlo, incluso uno ya cerrado. |
+| `GET /v1/indicadores` | Incidentes por 1.000 km monitoreados, tiempo de respuesta y tasa de confirmación. Corta con `desde`, `hasta`, `agrupar` (`flota`, `conductor`, `equipo`), `equipo` y `conductor`. |
 
 Tres decisiones de la cola, y están en el
 [ADR 032](../docs/adr/032-la-cola-ordena-por-severidad-y-pagina-por-llave.md):
@@ -225,12 +226,32 @@ Las dos reglas que el `PLAN.md` pide para esta fase quedan así:
 Cada transición devuelve el caso completo, con su evidencia y su auditoría: lo que sigue a tomar un caso es
 mirarlo, y una segunda petición para eso es un viaje que no hace falta.
 
+**Y los tres números se calculan sobre el turno.** `GET /v1/indicadores` es una sola consulta y no tres, y la
+ventana elige **turnos** por `started_at`, no eventos por `occurred_at`
+([ADR 036](../docs/adr/036-los-indicadores-se-calculan-sobre-el-turno.md)). Un turno cuenta entero del lado en
+que empezó, así que el que arranca a las 23:00 pone sus kilómetros y sus eventos juntos: cortar por
+`occurred_at` partiría el numerador sin partir el denominador y la razón dejaría de significar algo. No hay
+migración —la consola ya tenía `select` sobre las siete tablas que hacen falta—, y hay tres `null` que son
+contrato y no hueco:
+
+- **`per_1000km` vale `null`, no cero, cuando no hubo kilómetros monitoreados**, y sale siempre al lado de
+  `coverage` ([ADR 016](../docs/adr/016-incidentes-por-mil-kilometros-monitoreados.md)). Un cero se lee como
+  «no pasó nada» cuando lo que pasó es que nadie estaba mirando.
+- **El tiempo de respuesta va en percentiles**, `p50_s` y `p90_s`, y sólo sobre los casos que tuvieron acuse.
+  Los que nadie acusó no son un cero rapidísimo: se cuentan aparte, en `unattended`.
+- **La tasa de confirmación se calcula sólo entre veredictos**, `confirmed_true` contra `false_alarm`. Los
+  cinco códigos que no son veredicto salen contados aparte, porque explican el tamaño de la muestra.
+
+Sólo son incidentes `drowsiness` y `distraction`: sumar observabilidad al numerador haría que tapar la cámara
+subiera la cifra.
+
 | Archivo | Qué resuelve |
 | --- | --- |
 | `ops_api/app.py` | La fábrica del servicio, y la dependencia de sesión puesta sobre el router entero |
 | `ops_api/identidad.py` | La puerta: el alta, la sesión, el bloqueo por fallos y la revocación |
 | `ops_api/casos.py` | La cola y el detalle: el orden, la llave de paginación, los filtros y el cursor |
 | `ops_api/transiciones.py` | Las seis acciones sobre un caso: la forma de la petición y la traducción de lo que contestó la base |
+| `ops_api/indicadores.py` | Los tres números: la consulta sobre el turno, las agrupaciones y los `null` que no son cero |
 
 ## El worker
 

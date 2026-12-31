@@ -40,6 +40,38 @@ def turno(conexion: Connection, device_id: str = EQUIPO, driver_id: UUID | None 
     return identificador
 
 
+def viaje(
+    conexion: Connection,
+    shift_id: UUID,
+    *,
+    distance_km: float | None = 100.0,
+    monitored_distance_km: float | None = 100.0,
+    started_at: str | datetime = AHORA,
+    ended_at: str | datetime | None = AHORA,
+) -> UUID:
+    """Un viaje cerrado, que es de donde sale el denominador de la métrica principal.
+
+    `ended_at` nulo es un viaje en curso: la ingesta escribe las distancias con el `trip_end`
+    (ADR 016), así que un viaje abierto todavía no tiene kilómetros que contar.
+    """
+    identificador = uuid4()
+    conexion.execute(
+        text(
+            "insert into trips (id, shift_id, started_at, ended_at, distance_km, "
+            "monitored_distance_km, created_at) values (:i, :s, :a, :b, :d, :m, now())"
+        ),
+        {
+            "i": identificador,
+            "s": shift_id,
+            "a": started_at,
+            "b": ended_at,
+            "d": distance_km,
+            "m": monitored_distance_km,
+        },
+    )
+    return identificador
+
+
 def operador(conexion: Connection, operator_id: str = OPERADORA, nombre: str | None = None) -> str:
     """Quien atiende. Existe desde el ADR 034, y existe porque `cases.assigned_to` es una
     llave foránea: un caso no se puede asignar a alguien que no está en la base."""

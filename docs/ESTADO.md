@@ -21,12 +21,48 @@ de verdad, el worker que convierte eventos aceptados en casos y cierra los que n
 que es la cola por la que alguien los mira y que desde hoy pide credencial. Lo que falta de la fase 2 es la consola
 misma. La autenticación de operadores estaba puesta en la fase 4 y se adelantó, porque la auditoría del caso
 la necesitaba antes; las transiciones eran la deuda de la fase 3 y se pagaron el mismo día, porque sin actor
-no había cómo escribirlas.
+no había cómo escribirlas, y detrás de ellas salieron los agregados, que son el otro punto de esa fase y el
+que dice si las anteriores midieron algo.
 
 ### Hecho el 27 de diciembre
 
-**El caso ya se mueve, y no por un `update`.** Son 861 pruebas en el repositorio; 38 nuevas, 32 de ellas de
-las seis transiciones.
+**Y ya se puede preguntar si esto sirve.** Son 885 pruebas en el repositorio; 22 nuevas, todas de los
+indicadores, y ninguna migración: los tres números que el `PLAN.md` pide para cerrar la fase 3 ya estaban en
+la base y lo que faltaba era decidir **sobre qué población se dividen**
+([ADR 036](adr/036-los-indicadores-se-calculan-sobre-el-turno.md)).
+
+`GET /v1/indicadores` devuelve incidentes por 1.000 km monitoreados, tiempo de respuesta y tasa de
+confirmación, cortados por flota, por conductor o por equipo. La decisión que lo ordena todo es que **la
+unidad es el turno**: la ventana elige turnos por `started_at` y un turno cuenta entero del lado en que
+empezó. El caso que obliga a decidirlo es el turno nocturno —el que arranca a las 23:00 reparte sus eventos
+entre dos días y sus viajes también, cada tabla por una columna distinta—, y contar eventos por `occurred_at`
+contra kilómetros por viaje parte el numerador sin partir el denominador: la razón de los dos deja de
+significar algo. De paso, el camino correcto es el que tiene índice, porque `events` no tiene ninguno por
+`occurred_at`.
+
+Las otras tres decisiones son de honestidad y no de cálculo:
+
+1. **`per_1000km` vale `null`, no cero, cuando no hubo kilómetros monitoreados**, y nunca sale sin su
+   `coverage` ([ADR 016](adr/016-incidentes-por-mil-kilometros-monitoreados.md)). Un cero se lee como «no
+   pasó nada» cuando lo que pasó es que nadie estaba mirando. La regla está en una función y no repetida en
+   cada indicador.
+2. **El tiempo de respuesta va en percentiles**, `p50_s` y `p90_s`, y sólo sobre los casos que tuvieron
+   acuse. Un promedio con un caso de catorce horas adentro dice setenta y seis minutos, que no le pasó a
+   nadie. Los que nadie acusó no son un cero rapidísimo: se cuentan aparte, en `unattended`.
+3. **La tasa de confirmación se calcula sólo entre veredictos**, `confirmed_true` contra `false_alarm`. Un
+   caso vencido o uno donde el conductor no contestó no son opiniones sobre el detector. Los cinco códigos
+   que no son veredicto salen contados aparte, porque explican el tamaño de la muestra: una tasa del 100%
+   sobre dos casos de cuarenta no es una tasa.
+
+Dos cosas que no estaban a la vista. **`sum()` sobre un `bigint` vuelve de Postgres como `numeric`**, así que
+`Decimal * float` es un `TypeError` y el primer indicador habría reventado en producción con la primera
+petición; las pruebas lo encontraron porque corren contra Postgres de verdad y no contra un doble. Y **los
+kilómetros sólo pueden contar viajes cerrados**: `monitored_distance_km` llega con el `trip_end`, y contar el
+viaje en curso como uno de cero kilómetros bajaría la cobertura de toda la flota a mitad de turno, cada vez
+que alguien mira la pantalla.
+
+**El caso ya se mueve, y no por un `update`.** Esto fue antes, el mismo día: 38 pruebas nuevas, 32 de ellas
+de las seis transiciones.
 
 Éste era el criterio de salida de la fase 3 escrito en el `PLAN.md`: «un caso no se puede cerrar sin motivo,
 ni quedar asignado a dos personas». La forma obvia de cumplirlo era una máquina de estados en Python, y al
@@ -727,7 +763,7 @@ Terminar la fase 0, que quedó desglosada en subfases en `PLAN.md` §2:
 | 0.1 Repositorio y estructura | **Hecho** |
 | 0.2 Herramientas y CI | **Hecho y verificado** (el toolchain de TypeScript se pospuso a 0.3) |
 | 0.3 **Contrato de eventos v1** | **Hecho y verificado.** Los tres lenguajes compilan contra el mismo contrato y leen el mismo corpus |
-| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Treinta y cinco ya, y una prueba que sostiene la regla |
+| 0.4 Los ADR de las decisiones ya tomadas | **Hecho.** Treinta y seis ya, y una prueba que sostiene la regla |
 | 0.5 Hardware investigado, sin comprar | **Hecho.** `HARDWARE.md` y el ADR 017 |
 | 0.6 Gestiones externas (datasets, flota) | **Mi parte, hecha.** Las tres verificaciones están cerradas; lo que queda necesita decisiones tuyas |
 
@@ -777,6 +813,7 @@ arrancó** por donde no depende de nadie:
 | API de la consola: la cola de casos | **Hecho.** `GET /v1/casos` y `GET /v1/casos/{caso}`, ordenadas por severidad y después por plazo, paginadas por llave y no por desplazamiento (ADR 032) |
 | API de la consola: la puerta | **Hecho.** El operador es una fila, la sesión un token opaco de doce horas, diez fallos bloquean la credencial quince minutos, y `cases.assigned_to` y `case_activities.actor` son claves foráneas a `operators` (ADR 034). Sin autorización todavía |
 | API de la consola: las transiciones del caso | **Hecho.** Seis funciones `security definer` —asignar, soltar, acusar, resolver, cerrar, anotar— y la consola sin `update` sobre `cases`; un caso no se cierra sin motivo ni queda asignado a dos personas (ADR 035) |
+| Agregados: por 1.000 km monitoreados, respuesta y confirmación | **Hecho.** `GET /v1/indicadores`, una sola consulta sobre el turno como unidad, sin migración y con los `null` como parte del contrato (ADR 036) |
 | La consola | **Lo siguiente.** Next.js sobre la cola y las seis acciones que ya existen |
 
 ### Cómo se trabaja en este repositorio

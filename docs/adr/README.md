@@ -57,6 +57,7 @@ Para escribir uno: copiar [PLANTILLA.md](PLANTILLA.md).
 | [033](033-la-consola-sin-autenticacion-no-arranca-en-produccion.md) | La consola sin autenticación no arranca en producción | 25 dic 2026 |
 | [034](034-el-operador-es-una-fila-y-la-sesion-un-token-opaco.md) | El operador es una fila de la base, y su sesión un token opaco | 27 dic 2026 |
 | [035](035-el-caso-cambia-de-estado-por-una-funcion-no-por-un-update.md) | El caso cambia de estado por una función, no por un update | 27 dic 2026 |
+| [036](036-los-indicadores-se-calculan-sobre-el-turno.md) | Los indicadores se calculan sobre el turno | 27 dic 2026 |
 
 Los doce primeros son las decisiones que ya estaban tomadas cuando se escribió el plan y vivían sólo en
 `ARQUITECTURA.md` y `ESTADO.md`. Del 013 al 016 salieron al construir el contrato de eventos,
@@ -131,3 +132,13 @@ escribe su propia fila de auditoría con el actor que recibió, y la consola se 
 sobre el caso. «No se puede cerrar sin motivo» deja de ser una validación y pasa a ser el grafo —a `closed`
 sólo se llega desde `resolved`, y a `resolved` no se llega sin código—, y «ni asignado a dos personas» deja
 de ser una frase y pasa a ser un `select ... for update` que compara contra el dueño que la pantalla vio.
+
+El 036 cierra la fase 3 y es el único de este tramo que no agrega una migración: los tres números que el
+`PLAN.md` pide ya estaban en la base, y lo que faltaba era decidir sobre qué población se dividen. La pregunta
+la obliga el turno nocturno —el que arranca a las 23:00 reparte sus eventos entre dos días y sus viajes
+también, cada tabla por una columna distinta—, y la respuesta es tomar el turno como unidad y contarlo entero
+del lado en que empezó, para que numerador y denominador salgan siempre del mismo conjunto. Las otras tres
+decisiones son de honestidad y no de cálculo: la tasa del ADR 016 no viaja nunca sin su cobertura y vale `null`
+—no cero— cuando no hubo kilómetros que dividir; el tiempo de respuesta va en percentiles, porque un promedio
+con un caso de catorce horas adentro dice un número que no le pasó a nadie; y la tasa de confirmación se
+calcula sólo entre veredictos, porque un caso vencido no es una opinión sobre el detector.

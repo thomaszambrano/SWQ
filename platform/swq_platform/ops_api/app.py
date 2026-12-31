@@ -7,7 +7,7 @@ from sqlalchemy import Engine
 
 from ..shared.app import crear_app
 from ..shared.configuracion import Configuracion, desde_el_entorno
-from . import casos, identidad, transiciones
+from . import casos, identidad, indicadores, transiciones
 from .identidad import Operador
 
 SERVICIO = "ops-api"
@@ -23,6 +23,10 @@ Las transiciones no las escribe este servicio: las escriben seis funciones de la
 consola no tiene `update` sobre `cases` (ADR 035). Un caso no se puede cerrar sin motivo porque
 a `closed` sólo se llega desde `resolved`, y no queda asignado a dos personas porque asignar
 compara contra el dueño que vio la pantalla.
+
+Y los indicadores: incidentes por 1.000 km monitoreados, tiempo de respuesta y tasa de
+confirmación, agrupados por flota, conductor o equipo. La tasa no viaja nunca sin su
+cobertura, y vale `null` —no cero— cuando no hubo kilómetros que dividir (ADR 016 y 036).
 
 Primero `POST /v1/sesion`, que es el único endpoint sin autenticar y cambia la contraseña del
 operador por una sesión de doce horas. Después, todo lo demás con esa sesión en
@@ -43,6 +47,7 @@ def rutas() -> APIRouter:
     enrutador.include_router(identidad.rutas())
     enrutador.include_router(casos.rutas(), dependencies=[Operador])
     enrutador.include_router(transiciones.rutas(), dependencies=[Operador])
+    enrutador.include_router(indicadores.rutas(), dependencies=[Operador])
     return enrutador
 
 
